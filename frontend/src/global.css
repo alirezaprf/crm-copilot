@@ -1,17 +1,17 @@
 /* ─── Design tokens ─────────────────────────────────────────────── */
 :root {
-  /* Smelter-Teal palette */
-  --bg:           #0d1517;
-  --surface:      #111c1f;
-  --surface-hi:   #172428;
-  --surface-raised: #1e2e32;
-  --line:         #1b2c30;
-  --line-hi:      #254047;
+  /* Light palette */
+  --bg:           #f5f7f8;
+  --surface:      #ffffff;
+  --surface-hi:   #eef1f3;
+  --surface-raised: #e6eaec;
+  --line:         #dde3e7;
+  --line-hi:      #c8d1d7;
 
   /* Ink */
-  --ink:          #dde8e6;
-  --ink-dim:      #6e9490;
-  --ink-faint:    #3d5c5a;
+  --ink:          #1a2428;
+  --ink-dim:      #5a7a82;
+  --ink-faint:    #8faab0;
 
   /* Signal */
   --accent:       #00c4ad;
@@ -30,11 +30,15 @@
   --nav-w: 13rem;
 
   font-family: Vazirmatn, "Segoe UI", Tahoma, sans-serif;
-  font-size: 15px;
+  font-size: 16px;
+  font-weight: 500;
   line-height: 1.5;
   color: var(--ink);
   background: var(--bg);
 }
+
+
+
 
 
 
