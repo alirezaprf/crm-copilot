@@ -27,7 +27,7 @@ export function CustomersPage() {
   }, []);
 
   if (err) return <p className="err">{L.loadError}</p>;
-  if (!rows) return <p className="muted">…</p>;
+  if (!rows) return <p className="muted" style={{ padding: "2rem 0", textAlign: "center" }}>در حال بارگذاری…</p>;
 
   const filtered = rows.filter((r) => {
     if (q && !r.customer_id.toLowerCase().includes(q.trim().toLowerCase())) return false;
@@ -38,7 +38,10 @@ export function CustomersPage() {
 
   return (
     <>
-      <h1>{L.customers}</h1>
+      <div className="page-header">
+        <h1>{L.customers}</h1>
+        <span className="count-badge">{filtered.length}</span>
+      </div>
       <div className="filters">
         <input
           value={q}

@@ -12,7 +12,7 @@ export function NbaWorkOrder({
   onCite?: (kind: string, id: string) => void;
 }) {
   return (
-    <section className="wo" aria-label={L.summaryNba}>
+    <section className={`wo ${nba.urgency === "risk" ? "risk-urgency" : ""}`} aria-label={L.summaryNba}>
       <span className={`stamp ${nba.urgency === "risk" ? "risk" : ""}`}>{L.stamp}</span>
       <h2>{L.summaryNba}</h2>
       <p className="sum">{nba.summary}</p>

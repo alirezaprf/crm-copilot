@@ -25,22 +25,22 @@ export function QualityChain({
       <div className="stepper" aria-hidden="true">
         <div className="step">
           <span className="k">شکایت</span>
-          <span className="mono">{first.complaint_id ?? "—"}</span>
+          <span className="v">{first.complaint_id ?? "—"}</span>
         </div>
         <div className="connector" />
         <div className="step">
           <span className="k">ردیف فروش</span>
-          <span className="mono">{first.sales_line_id ?? "—"}</span>
+          <span className="v">{first.sales_line_id ?? "—"}</span>
         </div>
         <div className="connector" />
         <div className="step">
           <span className="k">لات</span>
-          <span className="mono">{first.lot_id ?? "—"}</span>
+          <span className="v">{first.lot_id ?? "—"}</span>
         </div>
         <div className="connector" />
         <div className={`step ${first.qc_fail === true ? "warn" : ""}`}>
           <span className="k">کنترل کیفی</span>
-          <span>{qcLabel(first)}</span>
+          <span className="v">{qcLabel(first)}</span>
         </div>
       </div>
       <div className="table-wrap">
@@ -74,7 +74,7 @@ export function QualityChain({
                   </td>
                   <td>{r.severity ?? "—"}</td>
                   <td>{r.complaint_status ?? "—"}</td>
-                  <td className={r.qc_fail === true ? "fail" : ""}>{qcLabel(r)}</td>
+                  <td className={r.qc_fail === true ? "fail" : r.qc_fail === false ? "pass" : ""}>{qcLabel(r)}</td>
                 </tr>
               ))}
           </tbody>

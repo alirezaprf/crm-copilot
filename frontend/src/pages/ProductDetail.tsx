@@ -29,18 +29,22 @@ export function ProductDetailPage() {
 
   if (err === "missing") return <p className="err">{L.notFound}</p>;
   if (err) return <p className="err">{L.loadError}</p>;
-  if (!data) return <p className="muted">…</p>;
+  if (!data) return <p className="muted" style={{ padding: "2rem 0", textAlign: "center" }}>در حال بارگذاری…</p>;
 
   const p = data.product;
   return (
     <>
-      <p className="muted">
-        <Link to="/products">{L.backProducts}</Link>
-      </p>
-      <h1 className="mono">{p.product_id}</h1>
-      <p className="muted">
-        {p.product_name} · {p.product_family} · {p.denier_subgroup}
-      </p>
+      <Link to="/products" className="back-link">
+        {L.backProducts}
+      </Link>
+      <div className="page-header">
+        <h1 className="mono">{p.product_id}</h1>
+      </div>
+      {(p.product_name || p.product_family || p.denier_subgroup) && (
+        <p className="muted" style={{ marginBlockEnd: "1.25rem", fontSize: "0.875rem" }}>
+          {[p.product_name, p.product_family, p.denier_subgroup].filter(Boolean).join(" · ")}
+        </p>
+      )}
       <div className="kpi-row">
         <div className="kpi">
           <span className="lbl">{L.kg}</span>
@@ -61,7 +65,7 @@ export function ProductDetailPage() {
       </div>
 
       <section className="panel">
-        <h2>{L.buyers}</h2>
+        <div className="section-label"><h2>{L.buyers}</h2></div>
         {data.buyers.length === 0 ? (
           <p className="empty">{L.emptyBuyers}</p>
         ) : (
@@ -98,7 +102,7 @@ export function ProductDetailPage() {
       </section>
 
       <section className="panel">
-        <h2>{L.complaints}</h2>
+        <div className="section-label"><h2>{L.complaints}</h2></div>
         {data.complaints.length === 0 ? (
           <p className="empty">{L.emptyComplaints}</p>
         ) : (
@@ -126,7 +130,7 @@ export function ProductDetailPage() {
       </section>
 
       <section className="panel">
-        <h2>{L.lots}</h2>
+        <div className="section-label"><h2>{L.lots}</h2></div>
         {data.lots.length === 0 ? (
           <p className="empty">{L.emptyLots}</p>
         ) : (

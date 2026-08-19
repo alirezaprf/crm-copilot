@@ -25,7 +25,7 @@ export function ProductsPage() {
   }, []);
 
   if (err) return <p className="err">{L.loadError}</p>;
-  if (!rows) return <p className="muted">…</p>;
+  if (!rows) return <p className="muted" style={{ padding: "2rem 0", textAlign: "center" }}>در حال بارگذاری…</p>;
 
   const filtered = rows.filter((r) => {
     const needle = q.trim().toLowerCase();
@@ -38,9 +38,12 @@ export function ProductsPage() {
 
   return (
     <>
-      <h1>{L.products}</h1>
+      <div className="page-header">
+        <h1>{L.products}</h1>
+        <span className="count-badge">{filtered.length}</span>
+      </div>
       <div className="filters">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L.search} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L.search} aria-label={L.search} />
       </div>
       <section className="panel">
         <div className="table-wrap">

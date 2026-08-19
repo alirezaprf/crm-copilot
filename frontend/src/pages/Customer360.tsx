@@ -70,43 +70,84 @@ export function Customer360Page() {
 
   if (err === "missing") return <p className="err">{L.notFound}</p>;
   if (err) return <p className="err">{L.loadError}</p>;
-  if (!detail || !nba || !id) return <p className="muted">…</p>;
+  if (!detail || !nba || !id)
+    return (
+      <p className="muted" style={{ padding: "2rem 0", textAlign: "center" }}>
+        در حال بارگذاری…
+      </p>
+    );
 
   const s = detail.scorecard;
   const dropTone =
-    s.kg_drop_pct != null && s.kg_drop_pct >= 0.2 ? "risk" : s.kg_drop_pct != null && s.kg_drop_pct > 0 ? "warn" : "";
+    s.kg_drop_pct != null && s.kg_drop_pct >= 0.2
+      ? "risk"
+      : s.kg_drop_pct != null && s.kg_drop_pct > 0
+      ? "warn"
+      : "";
   const marginTone =
     s.margin_pct_trail12 != null && s.margin_pct_trail12 < 0
       ? "risk"
       : s.margin_pct_trail12 != null && s.margin_pct_trail12 < 0.05
-        ? "warn"
-        : "";
+      ? "warn"
+      : "";
   const bounced = col.filter((r) => str(r.bounced_check) === "بله");
-  const rel =
-    tab === "crm" ? crm : tab === "offers" ? offers : rd;
+  const rel = tab === "crm" ? crm : tab === "offers" ? offers : rd;
   const emptyRel =
     tab === "crm" ? L.emptyCrm : tab === "offers" ? L.emptyOffers : L.emptyRd;
 
   return (
     <>
-      <p className="muted">
-        <Link to="/customers">{L.backCustomers}</Link>
-      </p>
-      <h1>
-        <Chip kind="customer_id" id={s.customer_id} onCite={flashCite} />
-      </h1>
-      <div className="kpi-row" id={`row-customer_id-${s.customer_id}`} data-cite={`customer_id:${s.customer_id}`}>
-        <div className="kpi">
-          <span className="lbl">{L.segment}</span>
-          <span className="val">{s.segment}</span>
-        </div>
-        <div className="kpi">
-          <span className="lbl">{L.status}</span>
-          <span className="val">{s.status}</span>
-        </div>
+      <Link to="/customers" className="back-link">
+        {L.backCustomers}
+      </Link>
+
+      <div className="page-header">
+        <h1>
+          <Chip kind="customer_id" id={s.customer_id} onCite={flashCite} />
+        </h1>
+        {s.segment && (
+          <span
+            style={{
+              background: "var(--surface-raised)",
+              border: "1px solid var(--line-hi)",
+              borderRadius: "100px",
+              fontSize: "0.75rem",
+              fontWeight: 700,
+              padding: "0.2rem 0.6rem",
+              color: "var(--ink-dim)",
+              letterSpacing: "0.05em",
+            }}
+          >
+            سگمنت {s.segment}
+          </span>
+        )}
+        {s.status && (
+          <span
+            style={{
+              background: s.status === "فعال" ? "var(--success-dim)" : "var(--risk-dim)",
+              border: `1px solid ${s.status === "فعال" ? "var(--success)" : "var(--risk)"}`,
+              borderRadius: "100px",
+              fontSize: "0.75rem",
+              fontWeight: 700,
+              padding: "0.2rem 0.6rem",
+              color: s.status === "فعال" ? "var(--success)" : "var(--risk)",
+            }}
+          >
+            {s.status}
+          </span>
+        )}
+      </div>
+
+      <div
+        className="kpi-row"
+        id={`row-customer_id-${s.customer_id}`}
+        data-cite={`customer_id:${s.customer_id}`}
+      >
         <div className="kpi">
           <span className="lbl">{L.lastInvoice}</span>
-          <span className="val num">{dateShort(s.last_invoice_date)}</span>
+          <span className="val num" style={{ fontSize: "1.2rem" }}>
+            {dateShort(s.last_invoice_date)}
+          </span>
         </div>
         <div className="kpi">
           <span className="lbl">{L.sow}</span>
@@ -120,16 +161,26 @@ export function Customer360Page() {
           <span className="lbl">{L.margin}</span>
           <span className="val num">{pctFrac(s.margin_pct_trail12)}</span>
         </div>
-        <div className={`kpi ${s.open_critical_or_high ? "risk" : ""}`}>
+        <div className={`kpi ${s.open_critical_or_high ? "risk" : "ok"}`}>
           <span className="lbl">{L.openQuality}</span>
-          <span className="val" style={{ fontSize: "1.05rem" }}>
+          <span className="val" style={{ fontSize: "1rem", letterSpacing: 0 }}>
             {s.open_critical_or_high ? L.yesOpen : L.noOpen}
           </span>
         </div>
         <div className="kpi">
           <span className="lbl">{L.credit}</span>
-          <span className="val num" style={{ fontSize: "1.05rem" }}>
-            {num(s.credit_limit)} / {num(s.payment_terms_days)}d
+          <span className="val num" style={{ fontSize: "1rem", letterSpacing: 0 }}>
+            {num(s.credit_limit)}
+          </span>
+        </div>
+        <div className={`kpi ${s.bounced_count_trail12 > 0 ? "risk" : ""}`}>
+          <span className="lbl">{L.bounced}</span>
+          <span className="val num">{num(s.bounced_count_trail12)}</span>
+        </div>
+        <div className="kpi">
+          <span className="lbl">{L.revenue}</span>
+          <span className="val num" style={{ fontSize: "1rem" }}>
+            {num(s.revenue_trail12)}
           </span>
         </div>
       </div>
@@ -137,39 +188,55 @@ export function Customer360Page() {
       <NbaWorkOrder nba={nba} onCite={flashCite} />
 
       <section className="panel" id="trend-panel">
-        <h2>{L.trendTitle}</h2>
+        <div className="section-label">
+          <h2>{L.trendTitle}</h2>
+        </div>
         <TrendChart rows={detail.monthly_trend} />
       </section>
 
       <section className="panel">
-        <h2>{L.chainTitle}</h2>
+        <div className="section-label">
+          <h2>{L.chainTitle}</h2>
+        </div>
         <QualityChain rows={detail.quality_chain} onCite={flashCite} />
       </section>
 
       <div className="split">
         <section className="panel">
-          <h2>{L.money}</h2>
+          <div className="section-label">
+            <h2>{L.money}</h2>
+          </div>
           <table className="data">
             <tbody>
               <tr>
-                <td>{L.revenue}</td>
+                <td className="muted">{L.revenue}</td>
                 <td className="num">{num(s.revenue_trail12)}</td>
               </tr>
               <tr>
-                <td>{L.margin}</td>
-                <td className="num">{pctFrac(s.margin_pct_trail12)}</td>
+                <td className="muted">{L.margin}</td>
+                <td
+                  className={`num ${
+                    s.margin_pct_trail12 != null && s.margin_pct_trail12 < 0
+                      ? "risk"
+                      : s.margin_pct_trail12 != null && s.margin_pct_trail12 < 0.05
+                      ? "warn"
+                      : ""
+                  }`}
+                >
+                  {pctFrac(s.margin_pct_trail12)}
+                </td>
               </tr>
               <tr>
-                <td>{L.delay}</td>
+                <td className="muted">{L.delay}</td>
                 <td className="num">{num(s.delay_days_mean_trail12, 1)}</td>
               </tr>
               <tr>
-                <td>{L.returns}</td>
+                <td className="muted">{L.returns}</td>
                 <td className="num">{num(s.return_amount_trail12)}</td>
               </tr>
               {s.cost_missing ? (
                 <tr>
-                  <td colSpan={2} className="muted">
+                  <td colSpan={2} className="muted" style={{ fontSize: "0.8rem" }}>
                     {L.costMissing}
                   </td>
                 </tr>
@@ -177,59 +244,103 @@ export function Customer360Page() {
             </tbody>
           </table>
         </section>
+
         <section className="panel">
-          <h2>{L.relation}</h2>
+          <div className="section-label">
+            <h2>{L.relation}</h2>
+          </div>
           <div className="tabs" role="tablist">
-            <button type="button" aria-selected={tab === "crm"} onClick={() => setTab("crm")}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "crm"}
+              onClick={() => setTab("crm")}
+            >
               {L.crm}
             </button>
-            <button type="button" aria-selected={tab === "offers"} onClick={() => setTab("offers")}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "offers"}
+              onClick={() => setTab("offers")}
+            >
               {L.offers}
             </button>
-            <button type="button" aria-selected={tab === "rd"} onClick={() => setTab("rd")}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "rd"}
+              onClick={() => setTab("rd")}
+            >
               {L.rd}
             </button>
           </div>
           {rel.length === 0 ? (
             <p className="empty">{emptyRel}</p>
           ) : (
-            <ul style={{ margin: 0, paddingInlineStart: "1.1rem", fontSize: 13 }}>
+            <ul
+              style={{
+                margin: 0,
+                paddingInlineStart: "1.1rem",
+                fontSize: 13,
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.35rem",
+              }}
+            >
               {rel.slice(0, 8).map((row, i) => (
-                <li key={i}>
+                <li key={i} style={{ lineHeight: 1.5, color: "var(--ink)" }}>
                   {tab === "crm" && (
                     <>
-                      {str(row.interaction_type)} — {str(row.summary_text)}
-                      {row.next_action ? ` · ${str(row.next_action)}` : ""}
+                      <span style={{ color: "var(--accent)", fontWeight: 600 }}>
+                        {str(row.interaction_type)}
+                      </span>{" "}
+                      — {str(row.summary_text)}
+                      {row.next_action ? (
+                        <span style={{ color: "var(--ink-dim)" }}> · {str(row.next_action)}</span>
+                      ) : null}
                     </>
                   )}
                   {tab === "offers" && (
                     <>
                       <span className="mono">{str(row.offer_id)}</span>{" "}
-                      {str(row.result)} · {str(row.offer_discount_pct ?? row.discount_pct)}
+                      <span style={{ color: "var(--ink-dim)" }}>{str(row.result)}</span> ·{" "}
+                      {str(row.offer_discount_pct ?? row.discount_pct)}
                     </>
                   )}
                   {tab === "rd" && (
                     <>
-                      {str(row.request_type)} — {str(row.status)} · {str(row.requirement_text)}
+                      <span style={{ color: "var(--accent)", fontWeight: 600 }}>
+                        {str(row.request_type)}
+                      </span>{" "}
+                      —{" "}
+                      <span style={{ color: "var(--ink-dim)" }}>{str(row.status)}</span> ·{" "}
+                      {str(row.requirement_text)}
                     </>
                   )}
                 </li>
               ))}
             </ul>
           )}
-          <h2 style={{ marginBlockStart: "0.9rem" }}>{L.bounced}</h2>
-          {s.bounced_count_trail12 > 0 ? (
-            <p>
-              {num(s.bounced_count_trail12)} —{" "}
-              {bounced.slice(0, 5).map((b) => (
-                <span key={str(b.collection_id ?? b.invoice_no)} className="mono">
-                  {str(b.invoice_no)}{" "}
-                </span>
-              ))}
-            </p>
-          ) : (
-            <p className="empty">چک برگشتی ثبت نشده</p>
-          )}
+          <div style={{ marginBlockStart: "1rem" }}>
+            <div className="section-label">
+              <h2>{L.bounced}</h2>
+            </div>
+            {s.bounced_count_trail12 > 0 ? (
+              <p style={{ margin: 0, fontSize: 13, color: "var(--risk)" }}>
+                {num(s.bounced_count_trail12)} چک —{" "}
+                {bounced.slice(0, 5).map((b) => (
+                  <span key={str(b.collection_id ?? b.invoice_no)} className="mono">
+                    {str(b.invoice_no)}{" "}
+                  </span>
+                ))}
+              </p>
+            ) : (
+              <p className="empty" style={{ padding: "0.5rem 0" }}>
+                چک برگشتی ثبت نشده
+              </p>
+            )}
+          </div>
         </section>
       </div>
     </>

@@ -9,7 +9,7 @@ function Table({
   cols,
 }: {
   rows: HomeRow[];
-  cols: { key: keyof HomeRow; label: string; render: (r: HomeRow) => string }[];
+  cols: { key: keyof HomeRow; label: string; render: (r: HomeRow) => string; tone?: (r: HomeRow) => string }[];
 }) {
   const nav = useNavigate();
   if (rows.length === 0) {
@@ -38,9 +38,18 @@ function Table({
                   nav(`/customers/${encodeURIComponent(r.customer_id)}`);
                 }
               }}
+              aria-label={`مشتری ${r.customer_id}`}
             >
               {cols.map((c) => (
-                <td key={c.label} className={c.key === "customer_id" ? "mono" : undefined}>
+                <td
+                  key={c.label}
+                  className={[
+                    c.key === "customer_id" ? "mono" : undefined,
+                    c.tone ? c.tone(r) : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                >
                   {c.render(r)}
                 </td>
               ))}
@@ -48,6 +57,37 @@ function Table({
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function SectionHeader({
+  title,
+  count,
+  tone,
+}: {
+  title: string;
+  count: number;
+  tone?: "risk" | "warn" | "accent";
+}) {
+  return (
+    <div className={`section-label ${tone ?? ""}`}>
+      <h2>{title}</h2>
+      <span
+        style={{
+          marginInlineStart: "auto",
+          background: "var(--surface-raised)",
+          border: "1px solid var(--line-hi)",
+          borderRadius: "100px",
+          fontSize: "0.7rem",
+          fontWeight: 600,
+          padding: "0.1rem 0.45rem",
+          color: "var(--ink-dim)",
+          fontVariantNumeric: "tabular-nums",
+        }}
+      >
+        {count}
+      </span>
     </div>
   );
 }
@@ -71,47 +111,82 @@ export function HomePage() {
   }, []);
 
   if (err) return <p className="err">{L.loadError}</p>;
-  if (!data) return <p className="muted">…</p>;
+  if (!data) return <p className="muted" style={{ padding: "2rem 0", textAlign: "center" }}>در حال بارگذاری…</p>;
 
   return (
     <>
-      <h1>{L.home}</h1>
+      <div className="page-header">
+        <h1>{L.home}</h1>
+      </div>
+
       <section className="panel">
-        <h2>{L.atRisk}</h2>
+        <SectionHeader title={L.atRisk} count={data.at_risk?.length ?? 0} tone="risk" />
         <Table
           rows={data.at_risk ?? []}
           cols={[
             { key: "customer_id", label: L.customerId, render: (r) => r.customer_id },
             { key: "segment", label: L.segment, render: (r) => r.segment ?? "—" },
-            { key: "kg_drop_pct", label: L.kgDrop, render: (r) => pctFrac(r.kg_drop_pct) },
+            {
+              key: "kg_drop_pct",
+              label: L.kgDrop,
+              render: (r) => pctFrac(r.kg_drop_pct),
+              tone: (r) =>
+                r.kg_drop_pct != null && r.kg_drop_pct >= 0.2
+                  ? "risk"
+                  : r.kg_drop_pct != null && r.kg_drop_pct > 0
+                  ? "warn"
+                  : "",
+            },
             {
               key: "complaint_count_last3",
               label: L.complaints,
               render: (r) => num(r.complaint_count_last3),
+              tone: (r) =>
+                (r.complaint_count_last3 ?? 0) > 2 ? "warn" : "",
             },
             {
               key: "at_risk_score",
               label: L.risk,
-              render: (r) => (r.at_risk_score == null ? "—" : r.at_risk_score.toFixed(2)),
+              render: (r) =>
+                r.at_risk_score == null ? "—" : r.at_risk_score.toFixed(2),
+              tone: (r) =>
+                r.at_risk_score != null && r.at_risk_score > 0.7 ? "risk" : "",
             },
           ]}
         />
       </section>
+
       <section className="panel">
-        <h2>{L.whales}</h2>
+        <SectionHeader title={L.whales} count={data.unprofitable_whales?.length ?? 0} tone="warn" />
         <Table
           rows={data.unprofitable_whales ?? []}
           cols={[
             { key: "customer_id", label: L.customerId, render: (r) => r.customer_id },
             { key: "segment", label: L.segment, render: (r) => r.segment ?? "—" },
             { key: "revenue_trail12", label: L.revenue, render: (r) => num(r.revenue_trail12) },
-            { key: "margin_pct_trail12", label: L.margin, render: (r) => pctFrac(r.margin_pct_trail12) },
-            { key: "kg_drop_pct", label: L.trend, render: (r) => pctFrac(r.kg_drop_pct) },
+            {
+              key: "margin_pct_trail12",
+              label: L.margin,
+              render: (r) => pctFrac(r.margin_pct_trail12),
+              tone: (r) =>
+                r.margin_pct_trail12 != null && r.margin_pct_trail12 < 0
+                  ? "risk"
+                  : r.margin_pct_trail12 != null && r.margin_pct_trail12 < 0.05
+                  ? "warn"
+                  : "",
+            },
+            {
+              key: "kg_drop_pct",
+              label: L.trend,
+              render: (r) => pctFrac(r.kg_drop_pct),
+              tone: (r) => (r.kg_drop_pct != null && r.kg_drop_pct > 0 ? "warn" : ""),
+            },
           ]}
         />
       </section>
+
       <section className="panel">
-        <h2>{L.lowSow}</h2>
+        <SectionHeader title={L.lowSow} count={data.low_sow?.length ?? 0} tone="accent" />
         <Table
           rows={data.low_sow ?? []}
           cols={[
