@@ -11,9 +11,12 @@ import { Customer360Page } from "./pages/Customer360";
 import { ProductsPage } from "./pages/Products";
 import { ProductDetailPage } from "./pages/ProductDetail";
 import { CopilotPage } from "./pages/Copilot";
+import { LotsPage } from "./pages/Lots";
+import { AsOfProvider } from "./AsOfContext";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
+    <AsOfProvider>
     <BrowserRouter>
       <Routes>
         <Route element={<AppShell />}>
@@ -22,10 +25,12 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/customers/:id" element={<Customer360Page />} />
           <Route path="/products" element={<ProductsPage />} />
           <Route path="/products/:id" element={<ProductDetailPage />} />
+          <Route path="/lots" element={<LotsPage />} />
           <Route path="/copilot" element={<CopilotPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
     </BrowserRouter>
+    </AsOfProvider>
   </StrictMode>,
 );

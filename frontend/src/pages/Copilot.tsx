@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Chip } from "../Chip";
 import { type ChatMessage, type ToolTrace, postCopilotChat } from "../api";
 import { L } from "../labels";
+import { useAsOf } from "../AsOfContext";
 import "./Copilot.css";
 
 function parseContent(text: string): React.ReactNode[] {
@@ -67,6 +68,7 @@ const STARTERS = [
 
 export function CopilotPage() {
   const [messages, setMessages] = useState<BubbleMsg[]>([]);
+  const { asOf } = useAsOf();
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -95,6 +97,7 @@ export function CopilotPage() {
     try {
       const res = await postCopilotChat(
         nextMessages.map(({ role, content }) => ({ role, content })),
+        asOf,
       );
       setMessages([
         ...nextMessages,

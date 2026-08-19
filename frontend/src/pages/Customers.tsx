@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { fetchCustomers, type Scorecard } from "../api";
 import { L } from "../labels";
 import { dateShort, num, pctFrac, pctPts } from "../format";
+import { useAsOf } from "../AsOfContext";
 
 export function CustomersPage() {
   const nav = useNavigate();
@@ -11,10 +12,13 @@ export function CustomersPage() {
   const [q, setQ] = useState("");
   const [seg, setSeg] = useState("");
   const [st, setSt] = useState("");
+  const { asOf } = useAsOf();
 
   useEffect(() => {
     let on = true;
-    fetchCustomers()
+    setRows(null);
+    setErr(false);
+    fetchCustomers(asOf)
       .then((d) => {
         if (on) setRows(d.customers);
       })
@@ -24,7 +28,7 @@ export function CustomersPage() {
     return () => {
       on = false;
     };
-  }, []);
+  }, [asOf]);
 
   if (err) return <p className="err">{L.loadError}</p>;
   if (!rows) return <p className="muted" style={{ padding: "2rem 0", textAlign: "center" }}>در حال بارگذاری…</p>;

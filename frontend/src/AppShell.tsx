@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { L } from "./labels";
+import { useAsOf } from "./AsOfContext";
 
 function IconHome() {
   return (
@@ -29,6 +30,16 @@ function IconBox() {
   );
 }
 
+function IconLot() {
+  return (
+    <svg className="nav-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="2" y="4" width="12" height="9" rx="1" stroke="currentColor" strokeWidth="1.25"/>
+      <path d="M5 4V3a1 1 0 011-1h4a1 1 0 011 1v1" stroke="currentColor" strokeWidth="1.25"/>
+      <path d="M8 7v3M6.5 8.5h3" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round"/>
+    </svg>
+  );
+}
+
 function IconCopilot() {
   return (
     <svg className="nav-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -36,6 +47,52 @@ function IconCopilot() {
       <path d="M5.5 6.5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5c0 1.2-.84 2.2-2 2.45V10.5" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round"/>
       <circle cx="8" cy="12" r=".75" fill="currentColor"/>
     </svg>
+  );
+}
+
+function AsOfPicker() {
+  const { asOf, setAsOf } = useAsOf();
+  return (
+    <div style={{ padding: "0.75rem 0.8rem", borderTop: "1px solid var(--line)" }}>
+      <label
+        htmlFor="as-of-picker"
+        style={{ fontSize: "0.6rem", color: "var(--ink-dim)", display: "block", marginBlockEnd: "0.3rem", textTransform: "uppercase", letterSpacing: "0.08em" }}
+      >
+        ماشین زمان
+      </label>
+      <input
+        id="as-of-picker"
+        type="date"
+        value={asOf ?? ""}
+        onChange={(e) => setAsOf(e.target.value || null)}
+        style={{
+          width: "100%",
+          fontSize: "0.72rem",
+          padding: "0.25rem 0.4rem",
+          background: "var(--surface-raised)",
+          border: "1px solid var(--line-hi)",
+          borderRadius: "4px",
+          color: "var(--ink)",
+          fontFamily: "inherit",
+        }}
+      />
+      {asOf && (
+        <button
+          onClick={() => setAsOf(null)}
+          style={{
+            marginBlockStart: "0.25rem",
+            fontSize: "0.65rem",
+            color: "var(--ink-dim)",
+            background: "none",
+            border: "none",
+            cursor: "pointer",
+            padding: 0,
+          }}
+        >
+          ← برگشت به امروز
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -60,10 +117,17 @@ export function AppShell() {
             <IconBox />
             {L.products}
           </NavLink>
+          <NavLink to="/lots">
+            <IconLot />
+            {L.lotRadar}
+          </NavLink>
           <NavLink to="/copilot">
             <IconCopilot />
             {L.copilot}
           </NavLink>
+        </div>
+        <div style={{ marginBlockStart: "auto" }}>
+          <AsOfPicker />
         </div>
       </nav>
       <main className="main" id="main-content">

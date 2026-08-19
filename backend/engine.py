@@ -528,6 +528,44 @@ def quality_chain(frames: dict) -> pd.DataFrame:
     return out[keep]
 
 
+def lot_radar(chain: pd.DataFrame) -> pd.DataFrame:
+    """QC-fail lots shipped with no complaint yet."""
+    if chain.empty:
+        return pd.DataFrame()
+    fail = chain[chain["qc_fail"] == True].copy()
+    # Keep only rows where no complaint was filed
+    silent = fail[fail["complaint_id"].isna() | (fail["complaint_id"].astype(str).str.strip() == "")]
+    if silent.empty:
+        return pd.DataFrame()
+    # Aggregate per lot
+    agg = (
+        silent.groupby("lot_id", dropna=True)
+        .agg(
+            product_id=("product_id", "first"),
+            affected_customers=("customer_id", "nunique"),
+            total_kg=("return_qty", "sum"),
+            lab_result=("lab_result", "first"),
+            tensile_strength_cn_dtex=("tensile_strength_cn_dtex", "first"),
+            elongation_pct=("elongation_pct", "first"),
+            evenness_cv_pct=("evenness_cv_pct", "first"),
+            oil_pickup_pct=("oil_pickup_pct", "first"),
+        )
+        .reset_index()
+    )
+    # Attach per-lot customer list as a separate helper (for detail endpoint)
+    return agg
+
+
+def lot_radar_customers(chain: pd.DataFrame, lot_id: str) -> pd.DataFrame:
+    """All customers who received a given lot (silent or not)."""
+    if chain.empty:
+        return pd.DataFrame()
+    rows = chain[chain["lot_id"] == lot_id]
+    keep = [c for c in ["customer_id", "invoice_no", "sales_line_id", "return_qty",
+                         "complaint_id", "complaint_status", "qc_fail", "lab_result"] if c in rows.columns]
+    return rows[keep].drop_duplicates()
+
+
 def latest_crm(crm: pd.DataFrame) -> pd.DataFrame:
     if crm.empty:
         return crm

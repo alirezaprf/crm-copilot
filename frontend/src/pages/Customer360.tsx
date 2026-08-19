@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { useAsOf } from "../AsOfContext";
 import {
   fetchCollections,
   fetchCrm,
@@ -7,8 +8,10 @@ import {
   fetchNba,
   fetchOffers,
   fetchRd,
+  fetchWhatIf,
   type CustomerDetail,
   type NbaPayload,
+  type WhatIfResult,
 } from "../api";
 import { Chip } from "../Chip";
 import { L } from "../labels";
@@ -22,6 +25,102 @@ function str(v: unknown): string {
   return String(v);
 }
 
+function WhatIfPanel({ customerId, asOf }: { customerId: string; asOf: string | null }) {
+  const [discountPct, setDiscountPct] = useState(0);
+  const [extraDays, setExtraDays] = useState(0);
+  const [result, setResult] = useState<WhatIfResult | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  function run() {
+    setLoading(true);
+    fetchWhatIf(customerId, discountPct, extraDays, asOf)
+      .then(setResult)
+      .catch(() => setResult(null))
+      .finally(() => setLoading(false));
+  }
+
+  const affordable = result?.affordable;
+
+  return (
+    <div className="panel" style={{ marginBlockStart: "1rem" }}>
+      <div className="section-label">
+        <h2>شبیه‌ساز آفر</h2>
+      </div>
+      <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap", alignItems: "flex-end", padding: "0.75rem 0" }}>
+        <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.8rem" }}>
+          تخفیف ٪
+          <input
+            type="number"
+            min={0}
+            max={100}
+            step={0.5}
+            value={discountPct}
+            onChange={(e) => setDiscountPct(Number(e.target.value))}
+            style={{ width: "80px", padding: "0.3rem", border: "1px solid var(--line-hi)", borderRadius: "4px", background: "var(--surface-raised)", color: "var(--ink)", fontFamily: "inherit", fontSize: "0.8rem" }}
+          />
+        </label>
+        <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.8rem" }}>
+          روز اضافه مهلت
+          <input
+            type="number"
+            min={0}
+            max={365}
+            step={10}
+            value={extraDays}
+            onChange={(e) => setExtraDays(Number(e.target.value))}
+            style={{ width: "90px", padding: "0.3rem", border: "1px solid var(--line-hi)", borderRadius: "4px", background: "var(--surface-raised)", color: "var(--ink)", fontFamily: "inherit", fontSize: "0.8rem" }}
+          />
+        </label>
+        <button
+          onClick={run}
+          disabled={loading}
+          style={{ padding: "0.35rem 0.9rem", background: "var(--accent, #2563eb)", color: "#fff", border: "none", borderRadius: "4px", cursor: loading ? "wait" : "pointer", fontSize: "0.8rem", fontFamily: "inherit" }}
+        >
+          {loading ? "…" : "محاسبه"}
+        </button>
+      </div>
+      {result && (
+        <div style={{ display: "flex", gap: "1.5rem", flexWrap: "wrap", paddingBlockEnd: "0.5rem", fontSize: "0.82rem" }}>
+          <div>
+            <span style={{ color: "var(--ink-dim)" }}>حاشیه فعلی</span>
+            <div style={{ fontWeight: 700, fontSize: "1rem", fontVariantNumeric: "tabular-nums" }}>
+              {result.current_margin_pct != null ? `${result.current_margin_pct.toFixed(1)}٪` : "—"}
+            </div>
+          </div>
+          <div>
+            <span style={{ color: "var(--ink-dim)" }}>حاشیه جدید</span>
+            <div style={{ fontWeight: 700, fontSize: "1rem", color: affordable === false ? "var(--risk, #dc2626)" : affordable ? "var(--ok, #16a34a)" : undefined, fontVariantNumeric: "tabular-nums" }}>
+              {result.new_margin_pct != null ? `${result.new_margin_pct.toFixed(1)}٪` : "—"}
+            </div>
+          </div>
+          <div>
+            <span style={{ color: "var(--ink-dim)" }}>تغییر</span>
+            <div style={{ fontWeight: 700, fontSize: "1rem", color: (result.margin_delta ?? 0) < 0 ? "var(--risk, #dc2626)" : "var(--ok, #16a34a)", fontVariantNumeric: "tabular-nums" }}>
+              {result.margin_delta != null ? `${result.margin_delta > 0 ? "+" : ""}${result.margin_delta.toFixed(1)} pp` : "—"}
+            </div>
+          </div>
+          <div style={{ alignSelf: "center" }}>
+            <span
+              style={{
+                display: "inline-block",
+                padding: "0.2rem 0.65rem",
+                borderRadius: "100px",
+                fontWeight: 700,
+                fontSize: "0.75rem",
+                background: affordable === false ? "var(--risk-bg, #fef2f2)" : affordable ? "var(--ok-bg, #f0fdf4)" : "var(--surface-raised)",
+                color: affordable === false ? "var(--risk, #dc2626)" : affordable ? "var(--ok, #16a34a)" : "var(--ink-dim)",
+                border: `1px solid ${affordable === false ? "var(--risk-border, #fca5a5)" : affordable ? "var(--ok-border, #86efac)" : "var(--line-hi)"}`,
+              }}
+            >
+              {affordable === false ? "غیرمجاز" : affordable ? "مجاز" : "—"}
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Customer360Page() {
   const { id } = useParams();
   const [detail, setDetail] = useState<CustomerDetail | null>(null);
@@ -32,6 +131,7 @@ export function Customer360Page() {
   const [col, setCol] = useState<Record<string, unknown>[]>([]);
   const [tab, setTab] = useState<"crm" | "offers" | "rd">("crm");
   const [err, setErr] = useState<"load" | "missing" | null>(null);
+  const { asOf } = useAsOf();
 
   useEffect(() => {
     if (!id) return;
@@ -43,7 +143,7 @@ export function Customer360Page() {
     setRd([]);
     setCol([]);
     setErr(null);
-    Promise.all([fetchCustomer(id), fetchNba(id)])
+    Promise.all([fetchCustomer(id, asOf), fetchNba(id, asOf)])
       .then(([d, n]) => {
         if (!on) return;
         setDetail(d);
@@ -52,7 +152,7 @@ export function Customer360Page() {
       .catch((e: Error) => {
         if (on) setErr(e.message === "404" ? "missing" : "load");
       });
-    Promise.all([fetchCrm(id), fetchOffers(id), fetchRd(id), fetchCollections(id)])
+    Promise.all([fetchCrm(id, asOf), fetchOffers(id, asOf), fetchRd(id, asOf), fetchCollections(id, asOf)])
       .then(([c, o, r, k]) => {
         if (!on) return;
         setCrm(c.crm);
@@ -66,7 +166,7 @@ export function Customer360Page() {
     return () => {
       on = false;
     };
-  }, [id]);
+  }, [id, asOf]);
 
   if (err === "missing") return <p className="err">{L.notFound}</p>;
   if (err) return <p className="err">{L.loadError}</p>;
@@ -343,6 +443,8 @@ export function Customer360Page() {
           </div>
         </section>
       </div>
+
+      <WhatIfPanel customerId={id} asOf={asOf} />
     </>
   );
 }

@@ -8,6 +8,10 @@ async function get<T>(path: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+function qs(asOf: string | null | undefined) {
+  return asOf ? `?as_of=${encodeURIComponent(asOf)}` : "";
+}
+
 export type HomeRow = {
   customer_id: string;
   segment: string;
@@ -131,42 +135,42 @@ export type ProductCard = {
   cost_missing: boolean;
 };
 
-export function fetchHome() {
-  return get<HomePayload>("/home");
+export function fetchHome(asOf?: string | null) {
+  return get<HomePayload>(`/home${qs(asOf)}`);
 }
 
-export function fetchCustomers() {
-  return get<{ as_of: string; customers: Scorecard[] }>("/customers");
+export function fetchCustomers(asOf?: string | null) {
+  return get<{ as_of: string; customers: Scorecard[] }>(`/customers${qs(asOf)}`);
 }
 
-export function fetchCustomer(id: string) {
-  return get<CustomerDetail>(`/customers/${encodeURIComponent(id)}`);
+export function fetchCustomer(id: string, asOf?: string | null) {
+  return get<CustomerDetail>(`/customers/${encodeURIComponent(id)}${qs(asOf)}`);
 }
 
-export function fetchNba(id: string) {
-  return get<NbaPayload>(`/customers/${encodeURIComponent(id)}/nba`);
+export function fetchNba(id: string, asOf?: string | null) {
+  return get<NbaPayload>(`/customers/${encodeURIComponent(id)}/nba${qs(asOf)}`);
 }
 
-export function fetchCrm(id: string) {
-  return get<{ as_of: string; crm: Record<string, unknown>[] }>(`/customers/${encodeURIComponent(id)}/crm`);
+export function fetchCrm(id: string, asOf?: string | null) {
+  return get<{ as_of: string; crm: Record<string, unknown>[] }>(`/customers/${encodeURIComponent(id)}/crm${qs(asOf)}`);
 }
 
-export function fetchOffers(id: string) {
-  return get<{ as_of: string; offers: Record<string, unknown>[] }>(`/customers/${encodeURIComponent(id)}/offers`);
+export function fetchOffers(id: string, asOf?: string | null) {
+  return get<{ as_of: string; offers: Record<string, unknown>[] }>(`/customers/${encodeURIComponent(id)}/offers${qs(asOf)}`);
 }
 
-export function fetchRd(id: string) {
-  return get<{ as_of: string; rd: Record<string, unknown>[] }>(`/customers/${encodeURIComponent(id)}/rd`);
+export function fetchRd(id: string, asOf?: string | null) {
+  return get<{ as_of: string; rd: Record<string, unknown>[] }>(`/customers/${encodeURIComponent(id)}/rd${qs(asOf)}`);
 }
 
-export function fetchCollections(id: string) {
+export function fetchCollections(id: string, asOf?: string | null) {
   return get<{ as_of: string; collections: Record<string, unknown>[] }>(
-    `/customers/${encodeURIComponent(id)}/collections`,
+    `/customers/${encodeURIComponent(id)}/collections${qs(asOf)}`,
   );
 }
 
-export function fetchProducts() {
-  return get<{ as_of: string; products: ProductCard[] }>("/products");
+export function fetchProducts(asOf?: string | null) {
+  return get<{ as_of: string; products: ProductCard[] }>(`/products${qs(asOf)}`);
 }
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -179,17 +183,67 @@ export type ChatResponse = {
   tool_traces: ToolTrace[];
 };
 
-export async function postCopilotChat(messages: ChatMessage[]): Promise<ChatResponse> {
+export async function postCopilotChat(messages: ChatMessage[], asOf?: string | null): Promise<ChatResponse> {
   const res = await fetch(`${BASE}/copilot/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages }),
+    body: JSON.stringify({ messages, as_of: asOf ?? null }),
   });
   if (!res.ok) {
     const text = await res.text().catch(() => String(res.status));
     throw new Error(text);
   }
   return res.json() as Promise<ChatResponse>;
+}
+
+export type LotRadarRow = {
+  lot_id: string;
+  product_id: string | null;
+  affected_customers: number;
+  total_kg: number | null;
+  lab_result: string | null;
+  tensile_strength_cn_dtex: number | null;
+  elongation_pct: number | null;
+  evenness_cv_pct: number | null;
+  oil_pickup_pct: number | null;
+};
+
+export type LotCustomerRow = {
+  customer_id: string | null;
+  invoice_no: string | null;
+  sales_line_id: string | null;
+  return_qty: number | null;
+  complaint_id: string | null;
+  complaint_status: string | null;
+  qc_fail: boolean | null;
+  lab_result: string | null;
+};
+
+export type WhatIfResult = {
+  as_of: string;
+  customer_id: string;
+  current_margin_pct: number | null;
+  new_margin_pct: number | null;
+  margin_delta: number | null;
+  revenue_trail12: number;
+  affordable: boolean | null;
+  inputs: { discount_pct: number; extra_days: number };
+};
+
+export function fetchWhatIf(id: string, discountPct: number, extraDays: number, asOf?: string | null) {
+  return get<WhatIfResult>(
+    `/customers/${encodeURIComponent(id)}/whatif?discount_pct=${discountPct}&extra_days=${extraDays}${asOf ? `&as_of=${encodeURIComponent(asOf)}` : ""}`,
+  );
+}
+
+export function getLotRadar(asOf?: string | null) {
+  return get<{ as_of: string; lots: LotRadarRow[] }>(`/lots/radar${qs(asOf)}`);
+}
+
+export function getLotDetail(id: string, asOf?: string | null) {
+  return get<{ as_of: string; lot_id: string; rows: LotCustomerRow[] }>(
+    `/lots/${encodeURIComponent(id)}${qs(asOf)}`,
+  );
 }
 
 export function fetchProduct(id: string) {

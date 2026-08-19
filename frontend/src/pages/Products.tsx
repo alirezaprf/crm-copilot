@@ -3,16 +3,20 @@ import { useNavigate } from "react-router-dom";
 import { fetchProducts, type ProductCard } from "../api";
 import { L } from "../labels";
 import { num, pctFrac } from "../format";
+import { useAsOf } from "../AsOfContext";
 
 export function ProductsPage() {
   const nav = useNavigate();
   const [rows, setRows] = useState<ProductCard[] | null>(null);
   const [err, setErr] = useState(false);
   const [q, setQ] = useState("");
+  const { asOf } = useAsOf();
 
   useEffect(() => {
     let on = true;
-    fetchProducts()
+    setRows(null);
+    setErr(false);
+    fetchProducts(asOf)
       .then((d) => {
         if (on) setRows(d.products);
       })
@@ -22,7 +26,7 @@ export function ProductsPage() {
     return () => {
       on = false;
     };
-  }, []);
+  }, [asOf]);
 
   if (err) return <p className="err">{L.loadError}</p>;
   if (!rows) return <p className="muted" style={{ padding: "2rem 0", textAlign: "center" }}>در حال بارگذاری…</p>;

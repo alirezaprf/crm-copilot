@@ -13,6 +13,8 @@ from engine import (
     english_records,
     json_records,
     latest_crm,
+    lot_radar,
+    lot_radar_customers,
     monthly_trend,
     product_drilldown,
 )
@@ -155,13 +157,14 @@ def product_detail(product_id: str, as_of: date | None = Query(None)):
 
 class ChatRequest(BaseModel):
     messages: list[dict]
+    as_of: str | None = None
 
 
 @app.post("/copilot/chat")
 def copilot_chat(req: ChatRequest):
     e = get_engine()
     try:
-        result = copilot_module.chat(req.messages, e)
+        result = copilot_module.chat(req.messages, e, as_of=req.as_of)
     except Exception as exc:
         raise HTTPException(500, str(exc)) from exc
     return result
@@ -185,3 +188,57 @@ def quality_chain_api(
     if lot_id:
         df = df[df["lot_id"] == lot_id]
     return {"as_of": snap["as_of"], "rows": json_records(df)}
+
+
+@app.get("/customers/{customer_id}/whatif")
+def customer_whatif(
+    customer_id: str,
+    discount_pct: float = Query(0.0, ge=0, le=100),
+    extra_days: int = Query(0, ge=0, le=365),
+    as_of: date | None = Query(None),
+):
+    snap = get_engine().snapshot(_as_of(as_of))
+    card = _customer_row(snap, customer_id)
+    revenue = card.get("revenue_trail12") or 0
+    margin_pct = card.get("margin_pct_trail12")
+    profit = card.get("profit_trail12")
+
+    if margin_pct is None and revenue and profit is not None:
+        margin_pct = (profit / revenue * 100) if revenue else None
+
+    new_margin_pct = None
+    margin_delta = None
+    affordable = None
+
+    if margin_pct is not None and revenue:
+        discount_loss = revenue * (discount_pct / 100)
+        extra_days_cost = revenue * (extra_days / 365) * 0.20
+        new_profit = (margin_pct / 100 * revenue) - discount_loss - extra_days_cost
+        new_margin_pct = round(new_profit / revenue * 100, 2) if revenue else None
+        margin_delta = round((new_margin_pct - margin_pct), 2) if new_margin_pct is not None else None
+        affordable = new_margin_pct is not None and new_margin_pct > 0
+
+    return {
+        "as_of": snap["as_of"],
+        "customer_id": customer_id,
+        "current_margin_pct": round(margin_pct, 2) if margin_pct is not None else None,
+        "new_margin_pct": new_margin_pct,
+        "margin_delta": margin_delta,
+        "revenue_trail12": revenue,
+        "affordable": affordable,
+        "inputs": {"discount_pct": discount_pct, "extra_days": extra_days},
+    }
+
+
+@app.get("/lots/radar")
+def lots_radar_api(as_of: date | None = Query(None)):
+    snap = get_engine().snapshot(_as_of(as_of))
+    radar = lot_radar(snap["chain"])
+    return {"as_of": snap["as_of"], "lots": json_records(radar)}
+
+
+@app.get("/lots/{lot_id}")
+def lot_detail_api(lot_id: str, as_of: date | None = Query(None)):
+    snap = get_engine().snapshot(_as_of(as_of))
+    customers = lot_radar_customers(snap["chain"], lot_id)
+    return {"as_of": snap["as_of"], "lot_id": lot_id, "rows": json_records(customers)}

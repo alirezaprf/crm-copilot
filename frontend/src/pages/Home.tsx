@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { fetchHome, type HomeRow } from "../api";
+import { useNavigate, Link } from "react-router-dom";
+import { fetchHome, getLotRadar, type HomeRow } from "../api";
 import { L } from "../labels";
 import { num, pctFrac, pctPts } from "../format";
+import { useAsOf } from "../AsOfContext";
 
 function Table({
   rows,
@@ -95,20 +96,21 @@ function SectionHeader({
 export function HomePage() {
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchHome>> | null>(null);
   const [err, setErr] = useState(false);
+  const [lotAlarmCount, setLotAlarmCount] = useState<number | null>(null);
+  const { asOf } = useAsOf();
 
   useEffect(() => {
     let on = true;
-    fetchHome()
-      .then((d) => {
-        if (on) setData(d);
-      })
-      .catch(() => {
-        if (on) setErr(true);
-      });
-    return () => {
-      on = false;
-    };
-  }, []);
+    setData(null);
+    setErr(false);
+    fetchHome(asOf)
+      .then((d) => { if (on) setData(d); })
+      .catch(() => { if (on) setErr(true); });
+    getLotRadar(asOf)
+      .then((d) => { if (on) setLotAlarmCount(d.lots?.length ?? 0); })
+      .catch(() => {});
+    return () => { on = false; };
+  }, [asOf]);
 
   if (err) return <p className="err">{L.loadError}</p>;
   if (!data) return <p className="muted" style={{ padding: "2rem 0", textAlign: "center" }}>در حال بارگذاری…</p>;
@@ -117,6 +119,28 @@ export function HomePage() {
     <>
       <div className="page-header">
         <h1>{L.home}</h1>
+        {lotAlarmCount != null && lotAlarmCount > 0 && (
+          <Link
+            to="/lots"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.3rem",
+              marginInlineStart: "auto",
+              background: "var(--risk-bg, #fef2f2)",
+              color: "var(--risk, #dc2626)",
+              border: "1px solid var(--risk-border, #fca5a5)",
+              borderRadius: "100px",
+              fontSize: "0.75rem",
+              fontWeight: 600,
+              padding: "0.2rem 0.75rem",
+              textDecoration: "none",
+            }}
+            aria-label={`${lotAlarmCount} لات خطرناک — مشاهده رادار لات`}
+          >
+            ⚠ {lotAlarmCount} {L.lotAlarm}
+          </Link>
+        )}
       </div>
 
       <section className="panel">

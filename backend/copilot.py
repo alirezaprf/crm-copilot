@@ -121,7 +121,7 @@ SYSTEM_PROMPT = """تو کوپایلت CRM شرکت داشبورد فروش هس
 # ---------------------------------------------------------------------------
 
 
-def dispatch_tool(name: str, args: dict, engine: Any) -> str:
+def dispatch_tool(name: str, args: dict, engine: Any, as_of: str | None = None) -> str:
     """Call the right engine helper and return a JSON string."""
     from engine import (
         build_nba,
@@ -129,7 +129,7 @@ def dispatch_tool(name: str, args: dict, engine: Any) -> str:
         monthly_trend,
     )
 
-    snap = engine.snapshot()
+    snap = engine.snapshot(as_of)
 
     if name == "customer_360":
         cid = args["customer_id"]
@@ -212,7 +212,7 @@ def dispatch_tool(name: str, args: dict, engine: Any) -> str:
 # ---------------------------------------------------------------------------
 
 
-def chat(messages: list[dict], engine: Any, max_rounds: int = 5) -> dict:
+def chat(messages: list[dict], engine: Any, max_rounds: int = 5, as_of: str | None = None) -> dict:
     """Run the tool-calling loop and return the final assistant response."""
     api_key = os.environ.get("OPENAI_API_KEY", "")
     base_url = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
@@ -260,7 +260,7 @@ def chat(messages: list[dict], engine: Any, max_rounds: int = 5) -> dict:
             except json.JSONDecodeError:
                 args = {}
 
-            result = dispatch_tool(name, args, engine)
+            result = dispatch_tool(name, args, engine, as_of=as_of)
             tool_traces.append({"tool": name, "args": args, "result_preview": result[:300]})
 
             full_messages.append(
