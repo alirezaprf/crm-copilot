@@ -169,6 +169,29 @@ export function fetchProducts() {
   return get<{ as_of: string; products: ProductCard[] }>("/products");
 }
 
+export type ChatMessage = { role: "user" | "assistant"; content: string };
+
+export type ToolTrace = { tool: string; args: Record<string, unknown>; result_preview: string };
+
+export type ChatResponse = {
+  role: "assistant";
+  content: string;
+  tool_traces: ToolTrace[];
+};
+
+export async function postCopilotChat(messages: ChatMessage[]): Promise<ChatResponse> {
+  const res = await fetch(`${BASE}/copilot/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ messages }),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => String(res.status));
+    throw new Error(text);
+  }
+  return res.json() as Promise<ChatResponse>;
+}
+
 export function fetchProduct(id: string) {
   return get<{
     as_of: string;

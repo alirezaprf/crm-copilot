@@ -1,7 +1,11 @@
 from datetime import date
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+load_dotenv()
 
 from engine import (
     Engine,
@@ -12,6 +16,7 @@ from engine import (
     monthly_trend,
     product_drilldown,
 )
+import copilot as copilot_module
 
 app = FastAPI(title="Demo CRM metrics")
 app.add_middleware(
@@ -146,6 +151,20 @@ def product_detail(product_id: str, as_of: date | None = Query(None)):
         "product": json_records(row)[0],
         **extra,
     }
+
+
+class ChatRequest(BaseModel):
+    messages: list[dict]
+
+
+@app.post("/copilot/chat")
+def copilot_chat(req: ChatRequest):
+    e = get_engine()
+    try:
+        result = copilot_module.chat(req.messages, e)
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+    return result
 
 
 @app.get("/quality-chain")

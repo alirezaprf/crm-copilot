@@ -4,3 +4,5 @@ pandas
 openpyxl
 pytest
 httpx
+openai
+python-dotenv

@@ -63,4 +63,11 @@ export const L = {
   yesOpen: "باز بحرانی/زیاد",
   noOpen: "ندارد",
   costMissing: "هزینه ناقص",
+  copilot: "کوپایلت",
+  copilotPlaceholder: "سوالت را بنویس…",
+  copilotSend: "ارسال",
+  copilotThinking: "در حال پردازش…",
+  copilotTraceLabel: "ابزارهای استفاده‌شده",
+  copilotError: "خطا در پردازش. دوباره تلاش کن.",
+  copilotEmpty: "هیچ پیامی نیست. از دکمه‌های پیشنهادی شروع کن.",
 } as const;

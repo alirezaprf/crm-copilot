@@ -29,6 +29,16 @@ function IconBox() {
   );
 }
 
+function IconCopilot() {
+  return (
+    <svg className="nav-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.25"/>
+      <path d="M5.5 6.5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5c0 1.2-.84 2.2-2 2.45V10.5" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round"/>
+      <circle cx="8" cy="12" r=".75" fill="currentColor"/>
+    </svg>
+  );
+}
+
 export function AppShell() {
   return (
     <div className="shell">
@@ -49,6 +59,10 @@ export function AppShell() {
           <NavLink to="/products">
             <IconBox />
             {L.products}
+          </NavLink>
+          <NavLink to="/copilot">
+            <IconCopilot />
+            {L.copilot}
           </NavLink>
         </div>
       </nav>
