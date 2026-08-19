@@ -3,7 +3,15 @@ from datetime import date
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
-from engine import Engine, json_records, latest_crm, monthly_trend
+from engine import (
+    Engine,
+    build_nba,
+    english_records,
+    json_records,
+    latest_crm,
+    monthly_trend,
+    product_drilldown,
+)
 
 app = FastAPI(title="Demo CRM metrics")
 app.add_middleware(
@@ -54,7 +62,7 @@ def customers(as_of: date | None = Query(None)):
 
 def _customer_row(snap, customer_id: str):
     df = snap["customers"]
-    row = df[df["customer_id"] == customer_id]
+    row = df[df["customer_id"].astype(str) == str(customer_id)]
     if row.empty:
         raise HTTPException(404, f"customer {customer_id} not found")
     return json_records(row)[0]
@@ -67,7 +75,7 @@ def customer_detail(customer_id: str, as_of: date | None = Query(None)):
     card = _customer_row(snap, customer_id)
     chain = snap["chain"]
     if not chain.empty:
-        chain = chain[chain["customer_id"] == customer_id]
+        chain = chain[chain["customer_id"].astype(str) == str(customer_id)]
     trend = monthly_trend(snap["lines"], snap["frames"]["share_of_wallet"], customer_id)
     return {
         "as_of": snap["as_of"],
@@ -78,9 +86,16 @@ def customer_detail(customer_id: str, as_of: date | None = Query(None)):
 
 
 def _panel(df, customer_id: str, col="Customer_ID"):
-    if df is None or df.empty:
+    if df is None or df.empty or col not in df.columns:
         return []
-    return json_records(df[df[col] == customer_id])
+    return english_records(df[df[col].astype(str) == str(customer_id)])
+
+
+@app.get("/customers/{customer_id}/nba")
+def customer_nba_api(customer_id: str, as_of: date | None = Query(None)):
+    snap = get_engine().snapshot(_as_of(as_of))
+    _customer_row(snap, customer_id)
+    return build_nba(snap, customer_id)
 
 
 @app.get("/customers/{customer_id}/crm")
@@ -122,10 +137,15 @@ def products(as_of: date | None = Query(None)):
 def product_detail(product_id: str, as_of: date | None = Query(None)):
     snap = get_engine().snapshot(_as_of(as_of))
     df = snap["products"]
-    row = df[df["product_id"] == product_id]
+    row = df[df["product_id"].astype(str) == str(product_id)]
     if row.empty:
         raise HTTPException(404, f"product {product_id} not found")
-    return {"as_of": snap["as_of"], "product": json_records(row)[0]}
+    extra = product_drilldown(snap, product_id)
+    return {
+        "as_of": snap["as_of"],
+        "product": json_records(row)[0],
+        **extra,
+    }
 
 
 @app.get("/quality-chain")

@@ -1,0 +1,84 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { fetchProducts, type ProductCard } from "../api";
+import { L } from "../labels";
+import { num, pctFrac } from "../format";
+
+export function ProductsPage() {
+  const nav = useNavigate();
+  const [rows, setRows] = useState<ProductCard[] | null>(null);
+  const [err, setErr] = useState(false);
+  const [q, setQ] = useState("");
+
+  useEffect(() => {
+    let on = true;
+    fetchProducts()
+      .then((d) => {
+        if (on) setRows(d.products);
+      })
+      .catch(() => {
+        if (on) setErr(true);
+      });
+    return () => {
+      on = false;
+    };
+  }, []);
+
+  if (err) return <p className="err">{L.loadError}</p>;
+  if (!rows) return <p className="muted">…</p>;
+
+  const filtered = rows.filter((r) => {
+    const needle = q.trim().toLowerCase();
+    if (!needle) return true;
+    return (
+      r.product_id.toLowerCase().includes(needle) ||
+      (r.product_name ?? "").toLowerCase().includes(needle)
+    );
+  });
+
+  return (
+    <>
+      <h1>{L.products}</h1>
+      <div className="filters">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L.search} />
+      </div>
+      <section className="panel">
+        <div className="table-wrap">
+          <table className="data">
+            <thead>
+              <tr>
+                <th>Product_ID</th>
+                <th>نام</th>
+                <th>{L.kg}</th>
+                <th>{L.margin}</th>
+                <th>{L.complaintRate}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((r) => (
+                <tr
+                  key={r.product_id}
+                  className="clickable"
+                  tabIndex={0}
+                  onClick={() => nav(`/products/${encodeURIComponent(r.product_id)}`)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      nav(`/products/${encodeURIComponent(r.product_id)}`);
+                    }
+                  }}
+                >
+                  <td className="mono">{r.product_id}</td>
+                  <td>{r.product_name ?? "—"}</td>
+                  <td className="num">{num(r.kg)}</td>
+                  <td className="num">{pctFrac(r.margin_pct)}</td>
+                  <td className="num">{pctFrac(r.complaint_rate)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  );
+}

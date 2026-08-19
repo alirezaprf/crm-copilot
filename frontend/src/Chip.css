@@ -1,0 +1,53 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+  background: var(--surface-hi);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding-block: 0.12rem;
+  padding-inline-start: 0.85rem;
+  padding-inline-end: 0.55rem;
+  margin-inline: 0.15rem;
+  position: relative;
+  cursor: pointer;
+  unicode-bidi: plaintext;
+  direction: ltr;
+  transition: transform 120ms ease, opacity 120ms ease;
+}
+
+.chip::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -5px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  transform: translateY(-50%);
+}
+
+.chip::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 4px;
+  top: 2px;
+  bottom: 2px;
+  border-inline-end: 1px dashed var(--ink-dim);
+}
+
+.chip:hover,
+.chip:focus-visible {
+  transform: rotate(1.5deg);
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip:hover,
+  .chip:focus-visible {
+    transform: none;
+  }
+}

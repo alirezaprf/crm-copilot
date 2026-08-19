@@ -1,0 +1,62 @@
+.chain {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.step {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface-hi);
+  border: 1px solid var(--line);
+  padding: 0.4rem 0.5rem;
+  font-size: 12px;
+  position: relative;
+  z-index: 1;
+}
+
+.step .k {
+  display: block;
+  color: var(--ink-dim);
+  font-size: 10px;
+}
+
+.step.warn {
+  border-color: var(--warn);
+}
+
+.step.risk {
+  border-color: var(--risk);
+}
+
+.connector {
+  width: 12px;
+  height: 2px;
+  background: var(--ink-dim);
+  flex: 0 0 12px;
+  transform-origin: 100% 50%;
+  animation: feed 400ms ease-out both;
+}
+
+@keyframes feed {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .connector {
+    animation: none;
+  }
+}
+
+.chain-table td.fail {
+  color: var(--warn);
+}

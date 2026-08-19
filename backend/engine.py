@@ -441,9 +441,21 @@ def home_rankings(cust: pd.DataFrame, n: int = 10) -> dict[str, pd.DataFrame]:
         low = sow[sow["sow_pct"] <= q].sort_values(
             ["estimated_total_purchase", "customer_id"], ascending=[False, True]
         ).head(n)
-    cols_ar = ["customer_id", "segment", "at_risk_score", "kg_drop_pct", "rev_drop_pct", "sow_drop_pp", "open_critical_or_high", "kg_last3", "kg_prior3"]
-    cols_w = ["customer_id", "segment", "revenue_trail12", "margin_pct_trail12", "profit_trail12", "cost_missing"]
+    cols_ar = [
+        "customer_id", "segment", "at_risk_score", "kg_drop_pct", "rev_drop_pct",
+        "sow_drop_pp", "open_critical_or_high", "complaint_count_last3", "kg_last3", "kg_prior3",
+    ]
+    cols_w = [
+        "customer_id", "segment", "revenue_trail12", "margin_pct_trail12",
+        "profit_trail12", "kg_drop_pct", "cost_missing",
+    ]
     cols_s = ["customer_id", "segment", "sow_pct", "estimated_total_purchase", "main_competitor"]
+    if "complaint_count_last3" not in at_risk.columns:
+        at_risk = at_risk.copy()
+        at_risk["complaint_count_last3"] = 0
+    if "kg_drop_pct" not in whales.columns:
+        whales = whales.copy()
+        whales["kg_drop_pct"] = pd.NA
     return {
         "at_risk": at_risk[[c for c in cols_ar if c in at_risk.columns]],
         "unprofitable_whales": whales[[c for c in cols_w if c in whales.columns]],
@@ -524,9 +536,9 @@ def latest_crm(crm: pd.DataFrame) -> pd.DataFrame:
 
 
 def monthly_trend(lines: pd.DataFrame, sow: pd.DataFrame, customer_id: str) -> pd.DataFrame:
-    sl = lines[lines["Customer_ID"] == customer_id]
+    sl = lines[lines["Customer_ID"].astype(str) == str(customer_id)]
     kg = sl.groupby("Month_Key").agg(kg=("Quantity", "sum"), revenue=("Total_Amount", "sum")).reset_index()
-    sw = sow[sow["Customer_ID"] == customer_id].copy() if not sow.empty else pd.DataFrame()
+    sw = sow[sow["Customer_ID"].astype(str) == str(customer_id)].copy() if not sow.empty and "Customer_ID" in sow.columns else pd.DataFrame()
     if not sw.empty:
         sw["est"] = pd.to_numeric(sw["Estimated_Total_Purchase"], errors="coerce")
         sw["demo"] = pd.to_numeric(sw["Company_Purchase"], errors="coerce")
@@ -537,6 +549,284 @@ def monthly_trend(lines: pd.DataFrame, sow: pd.DataFrame, customer_id: str) -> p
     if not kg.empty:
         kg = kg.sort_values("month_key")
     return kg
+
+
+PERSIAN_KEYS = {
+    "چک برگشتی": "bounced_check",
+    "روز تأخیر": "delay_days",
+    "مبلغ وصول": "collected_amount",
+    "تاریخ رویداد وصول": "event_date",
+    "تاریخ فاکتور": "invoice_date",
+    "تاریخ سررسید": "due_date",
+    "شماره فاکتور": "invoice_no",
+}
+
+
+def _snake_key(name: str) -> str:
+    name = str(name)
+    if name in PERSIAN_KEYS:
+        return PERSIAN_KEYS[name]
+    out = []
+    prev_lower = False
+    for ch in name:
+        if ch in " _-":
+            out.append("_")
+            prev_lower = False
+            continue
+        if ch.isupper() and prev_lower:
+            out.append("_")
+        out.append(ch.lower())
+        prev_lower = ch.islower() or ch.isdigit()
+    return "".join(out).replace("__", "_")
+
+
+def english_records(df: pd.DataFrame) -> list:
+    recs = json_records(df)
+    return [{_snake_key(k): v for k, v in row.items()} for row in recs]
+
+
+def _isna(v) -> bool:
+    if v is None:
+        return True
+    try:
+        return bool(pd.isna(v))
+    except (TypeError, ValueError):
+        return False
+
+
+def _cite(kind: str, value) -> dict | None:
+    if _isna(value):
+        return None
+    s = str(value).strip()
+    if s in ("", "nan", "None"):
+        return None
+    return {"kind": kind, "id": s}
+
+
+def _fmt_num(v, digits=1) -> str:
+    if _isna(v):
+        return "—"
+    x = float(v)
+    if abs(x) >= 100 or digits == 0:
+        return f"{x:.0f}"
+    return f"{x:.{digits}f}"
+
+
+def _fmt_pct_frac(v) -> str:
+    if _isna(v):
+        return "—"
+    return f"{float(v) * 100:.0f}%"
+
+
+def _open_high_chain(chain: pd.DataFrame) -> pd.DataFrame:
+    if chain is None or chain.empty:
+        return pd.DataFrame()
+    sev = chain["severity"] if "severity" in chain.columns else pd.Series(dtype=object)
+    st = chain["complaint_status"] if "complaint_status" in chain.columns else pd.Series(dtype=object)
+    return chain[sev.isin(HIGH_SEVERITY) & st.isin(OPEN_COMPLAINT)]
+
+
+def sow_bottom_decile(cust: pd.DataFrame) -> float | None:
+    a = cust[(cust["status"] == ACTIVE_STATUS) & cust["sow_pct"].notna()]
+    if a.empty:
+        return None
+    return float(a["sow_pct"].quantile(0.1))
+
+
+def customer_nba(card: dict, chain: pd.DataFrame, sow_q10: float | None) -> dict:
+    cid = card["customer_id"]
+    kg_drop = card.get("kg_drop_pct")
+    sow_drop = card.get("sow_drop_pp")
+    sow_pct = card.get("sow_pct")
+    margin = card.get("margin_pct_trail12")
+    cost_missing = bool(card.get("cost_missing"))
+    bounced = float(card.get("bounced_count_trail12") or 0)
+    delay = card.get("delay_days_mean_trail12")
+    competitor = None if _isna(card.get("main_competitor")) else str(card.get("main_competitor"))
+    last_inv = card.get("last_invoice_date")
+    kg_last3 = card.get("kg_last3")
+
+    chain = chain if chain is not None else pd.DataFrame()
+    open_hi = _open_high_chain(chain)
+    fails = chain[chain["qc_fail"] == True] if not chain.empty and "qc_fail" in chain.columns else pd.DataFrame()
+    has_open = not open_hi.empty
+    has_fail = not fails.empty
+
+    discount_ok = (not cost_missing) and (not _isna(margin)) and float(margin) >= 0.05
+    extend_ok = bounced == 0 and (_isna(delay) or float(delay) < 30)
+
+    why: list[dict] = []
+    if not _isna(kg_drop) and float(kg_drop) > 0:
+        month = None
+        if not _isna(last_inv):
+            month = str(last_inv)[:7]
+        cites = [c for c in (_cite("customer_id", cid), _cite("month", month)) if c]
+        why.append({
+            "text": f"خرید kg در سه ماه اخیر نسبت به سه ماه قبل {_fmt_pct_frac(kg_drop)} افت داشته است.",
+            "citations": cites,
+        })
+    if has_open:
+        row = open_hi.iloc[0]
+        cites = [c for c in (_cite("complaint_id", row.get("complaint_id")), _cite("customer_id", cid)) if c]
+        sev = row.get("severity") if not _isna(row.get("severity")) else "—"
+        why.append({
+            "text": f"شکایت باز با شدت {sev} ثبت شده است.",
+            "citations": cites,
+        })
+    if has_fail:
+        row = fails.iloc[0]
+        cites = [c for c in (_cite("lot_id", row.get("lot_id")), _cite("complaint_id", row.get("complaint_id"))) if c]
+        why.append({
+            "text": "نتیجه آزمایشگاه لات رد شده است.",
+            "citations": cites,
+        })
+    if not _isna(sow_drop) and float(sow_drop) > 0:
+        cites = [c for c in (_cite("customer_id", cid),) if c]
+        comp = competitor or "نامشخص"
+        why.append({
+            "text": f"سهم سبد {_fmt_num(sow_drop, 1)} واحد درصد کاهش یافته؛ رقیب اصلی {comp}.",
+            "citations": cites,
+        })
+    if cost_missing:
+        why.append({
+            "text": "هزینه واقعی یا برآوردی برای بخشی از خطوط فروش ناقص است؛ حاشیه قابل اتکا نیست.",
+            "citations": [c for c in (_cite("customer_id", cid),) if c],
+        })
+    elif not _isna(margin) and float(margin) < 0.05:
+        label = "منفی" if float(margin) < 0 else f"{_fmt_pct_frac(margin)}"
+        why.append({
+            "text": f"حاشیه سود دوازده‌ماهه {label} است.",
+            "citations": [c for c in (_cite("customer_id", cid),) if c],
+        })
+    if bounced > 0:
+        why.append({
+            "text": f"{_fmt_num(bounced, 0)} فقره چک برگشتی در دوازده ماه.",
+            "citations": [c for c in (_cite("customer_id", cid),) if c],
+        })
+    if not _isna(delay) and float(delay) >= 30:
+        why.append({
+            "text": f"میانگین تأخیر وصول {_fmt_num(delay, 0)} روز است.",
+            "citations": [c for c in (_cite("customer_id", cid),) if c],
+        })
+
+    open_fail = open_hi[open_hi["qc_fail"] == True] if has_open and "qc_fail" in open_hi.columns else pd.DataFrame()
+    action_row = open_fail.iloc[0] if not open_fail.empty else (open_hi.iloc[0] if has_open else (fails.iloc[0] if has_fail else None))
+    complaint_id = None if action_row is None else action_row.get("complaint_id")
+    lot_id = None if action_row is None else action_row.get("lot_id")
+    if has_fail and _isna(lot_id):
+        lot_id = fails.iloc[0].get("lot_id")
+
+    low_sow = (not _isna(sow_pct) and sow_q10 is not None and float(sow_pct) <= sow_q10)
+
+    if has_open and has_fail:
+        action = f"اعزام خدمات فنی برای لات {lot_id or '—'} و پیگیری شکایت {complaint_id or '—'}."
+    elif has_open:
+        action = f"بستن شکایت باز {complaint_id or '—'} قبل از پیشنهاد قیمت جدید."
+    elif not _isna(kg_drop) and float(kg_drop) >= 0.2 and competitor:
+        action = f"بازدید فروش برای جلوگیری از ریزش سهم به {competitor}."
+    elif low_sow and discount_ok:
+        action = "پیشنهاد افزایش سهم سبد با شرایط رقابتی محدود."
+    elif (not _isna(margin) and float(margin) < 0.05) or cost_missing:
+        action = "بازنگری قیمت و تخفیف؛ حاشیه نازک است یا هزینه ناقص است."
+    else:
+        date_s = str(last_inv)[:10] if not _isna(last_inv) else "—"
+        action = f"پیگیری بر اساس آخرین فاکتور {date_s} و خرید {_fmt_num(kg_last3, 0)} kg در سه ماه اخیر."
+
+    if (not _isna(kg_drop) and float(kg_drop) >= 0.2) or has_open or (not _isna(margin) and float(margin) < 0):
+        urgency = "risk"
+    elif has_fail or (not _isna(margin) and float(margin) < 0.05) or (not _isna(sow_drop) and float(sow_drop) > 0):
+        urgency = "warn"
+    else:
+        urgency = "ok"
+
+    summary_bits = [b["text"] for b in why[:3]]
+    summary = " ".join(summary_bits) if summary_bits else action
+
+    if cost_missing:
+        money_note = "هزینه ناقص است؛ تخفیف پیشنهاد نشود."
+    elif discount_ok:
+        money_note = "تخفیف در محدوده حاشیه فعلی مجاز است."
+    else:
+        money_note = "حاشیه برای تخفیف کافی نیست."
+    if not extend_ok:
+        money_note += " تمدید مهلت توصیه نمی‌شود."
+
+    return {
+        "customer_id": cid,
+        "urgency": urgency,
+        "summary": summary,
+        "why": why,
+        "action": action,
+        "money": {
+            "discount_ok": discount_ok,
+            "extend_terms_ok": extend_ok,
+            "margin_pct_trail12": None if _isna(margin) else float(margin),
+            "cost_missing": cost_missing,
+            "note": money_note,
+        },
+    }
+
+
+def build_nba(snap: dict, customer_id: str) -> dict:
+    card_df = snap["customers"]
+    row = card_df[card_df["customer_id"].astype(str) == str(customer_id)]
+    if row.empty:
+        return {}
+    card = json_records(row)[0]
+    chain = snap["chain"]
+    if chain is None or chain.empty:
+        chain = pd.DataFrame()
+    else:
+        chain = chain[chain["customer_id"].astype(str) == str(customer_id)]
+    out = customer_nba(card, chain, sow_bottom_decile(card_df))
+    out["as_of"] = snap["as_of"]
+    return out
+
+
+def product_drilldown(snap: dict, product_id: str) -> dict:
+    win = snap["windows"]
+    lines = snap["lines"]
+    trail = lines[(lines["Product_ID"].astype(str) == str(product_id)) & (lines["Month_Key"].isin(win["trail12"]))]
+    if trail.empty:
+        buyers = pd.DataFrame(columns=["customer_id", "kg", "revenue"])
+        lots = pd.DataFrame(columns=["lot_id", "kg", "last_sale_date"])
+    else:
+        buyers = (
+            trail.groupby("Customer_ID", dropna=False)
+            .agg(kg=("Quantity", "sum"), revenue=("Total_Amount", "sum"))
+            .reset_index()
+            .sort_values(["kg", "Customer_ID"], ascending=[False, True])
+            .head(10)
+            .rename(columns={"Customer_ID": "customer_id"})
+        )
+        if "Lot_ID" in trail.columns:
+            lots = (
+                trail.dropna(subset=["Lot_ID"])
+                .groupby("Lot_ID", dropna=False)
+                .agg(kg=("Quantity", "sum"), last_sale_date=("Sales_Date", "max"))
+                .reset_index()
+                .sort_values(["kg", "Lot_ID"], ascending=[False, True])
+                .head(20)
+                .rename(columns={"Lot_ID": "lot_id"})
+            )
+        else:
+            lots = pd.DataFrame(columns=["lot_id", "kg", "last_sale_date"])
+    comps = snap["frames"]["complaints"]
+    if comps is None or comps.empty or "Product_ID" not in comps.columns:
+        complaints = pd.DataFrame(columns=["complaint_id", "customer_id", "severity", "complaint_status"])
+    else:
+        c = comps[comps["Product_ID"].astype(str) == str(product_id)].copy()
+        complaints = pd.DataFrame({
+            "complaint_id": c["Complaint_ID"] if "Complaint_ID" in c.columns else pd.Series(dtype=object),
+            "customer_id": c["Customer_ID"] if "Customer_ID" in c.columns else pd.Series(dtype=object),
+            "severity": c["Severity"] if "Severity" in c.columns else pd.Series(dtype=object),
+            "complaint_status": c["Complaint_Status"] if "Complaint_Status" in c.columns else pd.Series(dtype=object),
+        })
+    return {
+        "buyers": json_records(buyers),
+        "complaints": json_records(complaints),
+        "lots": json_records(lots),
+    }
 
 
 class Engine:
