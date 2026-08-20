@@ -425,7 +425,17 @@ export type ExploreMetrics = {
     f_score: number | null;
     m_score: number | null;
     segment: string | null;
+    churn_ratio: number | null;
+    churn_flag: boolean;
   };
+  benchmark: {
+    segment: string;
+    margin_pct_median: number | null;
+    avg_delay_median: number | null;
+    complaints_per_100_median: number | null;
+    aov_median: number | null;
+    sow_avg_median: number | null;
+  } | null;
   value: {
     revenue: number | null;
     kg: number | null;
@@ -490,12 +500,27 @@ export type ExploreBundle = {
   hembaft_lot: Rec[];
   products: Record<string, Rec>;
   metrics: ExploreMetrics | null;
+  as_of: string | null;
+  timeline: TimelineMonth[];
+  monthly: MonthlyPoint[];
 };
+
+export type TimelineMonth = {
+  month: string;
+  invoices?: number;
+  complaints?: number;
+  offers?: number;
+  crm?: number;
+};
+
+export type MonthlyPoint = { month: string; revenue: number; kg: number };
 
 export function fetchExploreIndex() {
   return get<{ customers: ExploreIndexRow[] }>("/explore/customers");
 }
 
-export function fetchExploreCustomer(id: string) {
-  return get<ExploreBundle>(`/explore/customers/${encodeURIComponent(id)}`);
+export function fetchExploreCustomer(id: string, asOf?: string | null) {
+  return get<ExploreBundle>(
+    `/explore/customers/${encodeURIComponent(id)}${asOf ? `?as_of=${encodeURIComponent(asOf)}` : ""}`,
+  );
 }

@@ -18,7 +18,9 @@ import {
   type ExploreLine,
   type ExploreLot,
   type ExploreMetrics,
+  type MonthlyPoint,
   type Rec,
+  type TimelineMonth,
 } from "../api";
 import { num } from "../format";
 import "./Explore.css";
@@ -394,6 +396,185 @@ function Tile({ label, value, sub, tone }: { label: string; value: string; sub?:
   );
 }
 
+/* ── time machine ─────────────────────────────────────────────────── */
+
+function monthEnd(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  const last = new Date(y, m, 0).getDate();
+  return `${month}-${String(last).padStart(2, "0")}`;
+}
+
+/**
+ * Timeline scrubber: monthly activity bars over the customer's full history,
+ * with a slider that re-renders the page as it was known on that date.
+ */
+function TimeMachine({
+  timeline,
+  asOf,
+  onChange,
+  loading,
+}: {
+  timeline: TimelineMonth[];
+  asOf: string | null;
+  onChange: (v: string | null) => void;
+  loading: boolean;
+}) {
+  const months = timeline.map((t) => t.month);
+  const max = months.length; // last position = live / whole history
+  const idx = asOf ? months.findIndex((m) => asOf.startsWith(m)) : max;
+  const value = idx < 0 ? max : idx;
+  const peak = Math.max(1, ...timeline.map((t) => (t.invoices ?? 0) + (t.offers ?? 0) + (t.crm ?? 0) + (t.complaints ?? 0)));
+
+  if (months.length === 0) return null;
+
+  // six evenly-sampled axis labels (start + 4 middle + end)
+  const TICKS = 6;
+  const ticks =
+    months.length <= TICKS
+      ? months
+      : Array.from({ length: TICKS }, (_, i) =>
+          months[Math.round((i / (TICKS - 1)) * (months.length - 1))],
+        );
+
+  const atEnd = value >= max;
+  const current = atEnd ? "کل تاریخچه" : months[value];
+
+  return (
+    <div className={`xp-tm${loading ? " loading" : ""}`}>
+      <div className="xp-tm-head">
+        <span className="xp-tm-title">ماشین زمان</span>
+        <span className="xp-tm-label mono">{asOf ? `تا ${asOf}` : "کل تاریخچه"}</span>
+        {asOf && (
+          <button type="button" className="xp-tm-reset" onClick={() => onChange(null)}>
+            نمایش همه
+          </button>
+        )}
+      </div>
+      {/* time axis flows left→right; dates and bars are numeric/LTR content */}
+      <div className="xp-tm-strip" dir="ltr">
+        <div className="xp-tm-track">
+          <div className="xp-tm-bars" aria-hidden="true">
+            {timeline.map((t, i) => {
+              const total = (t.invoices ?? 0) + (t.offers ?? 0) + (t.crm ?? 0) + (t.complaints ?? 0);
+              const dim = !atEnd && i > value;
+              return (
+                <div key={t.month} className={`xp-tm-bar${dim ? " dim" : ""}`} title={`${t.month} — ${total} رویداد`}>
+                  <i style={{ height: `${Math.max(8, (total / peak) * 100)}%` }} className={t.complaints ? "cmp" : undefined} />
+                </div>
+              );
+            })}
+          </div>
+          <div
+            className={`xp-tm-cursor${atEnd ? " end" : ""}`}
+            style={{ insetInlineStart: `${(value / max) * 100}%` }}
+            aria-hidden="true"
+          >
+            <span className="xp-tm-bubble">{current}</span>
+          </div>
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={max}
+          value={value}
+          aria-label="ماشین زمان"
+          aria-valuetext={current}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            onChange(v >= max ? null : monthEnd(months[v]));
+          }}
+        />
+        <div className="xp-tm-axis mono">
+          {ticks.map((t, i) => (
+            <span key={`${t}-${i}`}>{t}</span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── sparkline ────────────────────────────────────────────────────── */
+
+function Sparkline({ values }: { values: number[] }) {
+  if (values.length < 2) return <span className="xp-note">داده کافی نیست</span>;
+  const w = 200;
+  const h = 34;
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  const span = max - min || 1;
+  const pts = values.map((v, i) => {
+    const x = (i / (values.length - 1)) * w;
+    const y = h - 3 - ((v - min) / span) * (h - 8);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  return (
+    <svg className="xp-spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
+      <polyline points={`0,${h} ${pts.join(" ")} ${w},${h}`} className="area" />
+      <polyline points={pts.join(" ")} className="line" />
+    </svg>
+  );
+}
+
+function SparkCard({ label, monthly, field }: { label: string; monthly: MonthlyPoint[]; field: "revenue" | "kg" }) {
+  const values = monthly.map((m) => m[field]);
+  const total = values.reduce((a, b) => a + b, 0);
+  return (
+    <div className="xp-spark-card">
+      <div className="xp-spark-meta">
+        <span className="xp-rfm-k">{label}</span>
+        <span className="xp-rfm-v">{num(total)}</span>
+      </div>
+      <Sparkline values={values} />
+      <div className="xp-tm-axis mono" dir="ltr">
+        <span>{monthly[0]?.month ?? ""}</span>
+        <span>{monthly[monthly.length - 1]?.month ?? ""}</span>
+      </div>
+    </div>
+  );
+}
+
+/* ── causal chain ─────────────────────────────────────────────────── */
+
+function ChainNode({ k, v, tone }: { k: string; v: ReactNode; tone?: string }) {
+  return (
+    <span className={`xp-chain-node${tone ? ` ${tone}` : ""}`}>
+      <em>{k}</em>
+      {v}
+    </span>
+  );
+}
+
+/** Complaint traceability as a scannable flow instead of prose. */
+function ChainFlow({ c }: { c: ExploreComplaint }) {
+  const sevTone = c.severity === "بحرانی" || c.severity === "زیاد" ? "risk" : "warn";
+  return (
+    <div className="xp-chains">
+      {c.links.map((l) => {
+        const lab = l.quality?.["Lab_Result"];
+        return (
+          <div key={l.sales_line_id} className="xp-chain">
+            <ChainNode k="شکایت" v={<span className="mono">{c.complaint_id}</span>} tone={sevTone} />
+            <span className="xp-chain-arrow">←</span>
+            <ChainNode k="فاکتور" v={<span className="mono">{l.invoice_no ?? "—"}</span>} />
+            <span className="xp-chain-arrow">←</span>
+            <ChainNode k="لات" v={<span className="mono">{l.lot_id ?? "—"}</span>} />
+            <span className="xp-chain-arrow">←</span>
+            <ChainNode
+              k="آزمایشگاه"
+              v={lab != null ? String(lab) : "بدون رکورد"}
+              tone={lab === "رد" ? "risk" : lab != null ? "ok" : undefined}
+            />
+            {Number(l.return_qty) > 0 && (
+              <ChainNode k="برگشتی" v={`${num(Number(l.return_qty))} kg`} tone="warn" />
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /* ── marketing metrics panel ──────────────────────────────────────── */
 
 const SEG_TONE: Record<string, string> = {
@@ -438,15 +619,26 @@ function MGroup({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function MetricsPanel({ m }: { m: ExploreMetrics }) {
+function MetricsPanel({ m, monthly }: { m: ExploreMetrics; monthly: MonthlyPoint[] }) {
   const seg = m.rfm.segment;
+  const b = m.benchmark;
   return (
     <section className="xp-metrics" aria-label="شاخص‌های بازاریابی">
       <div className="xp-metrics-head">
         <h2>شاخص‌های بازاریابی</h2>
         {seg && <Badge tone={SEG_TONE[seg] ?? "warn"}>{seg}</Badge>}
-        <span className="xp-metrics-ref">مرجع تازگی: آخرین فروش کل داده — {m.reference_date}</span>
+        {m.rfm.churn_flag && (
+          <Badge tone="risk">سیگنال ریزش: {num(m.rfm.churn_ratio, 1)}× فاصله عادی خرید</Badge>
+        )}
+        <span className="xp-metrics-ref">مرجع تازگی: {m.reference_date}</span>
       </div>
+
+      {monthly.length > 1 && (
+        <div className="xp-sparks">
+          <SparkCard label="درآمد ماهانه" monthly={monthly} field="revenue" />
+          <SparkCard label="kg ماهانه" monthly={monthly} field="kg" />
+        </div>
+      )}
 
       <div className="xp-rfm">
         <div className="xp-rfm-card">
@@ -513,6 +705,16 @@ function MetricsPanel({ m }: { m: ExploreMetrics }) {
           <MRow label="سهم سبد — آخرین ماه" value={pct(m.market.sow_last_pct)} />
           <MRow label="رقیب اصلی" value={m.market.main_competitor ?? "—"} />
         </MGroup>
+
+        {b && (
+          <MGroup title={`در برابر میانه سگمنت ${b.segment}`}>
+            <MRow label="حاشیه سود" value={`${pct(m.value.margin_pct)} / ${pct(b.margin_pct_median)}`} />
+            <MRow label="تأخیر وصول" value={`${num(m.payment.avg_delay_days, 1)} / ${num(b.avg_delay_median, 1)} روز`} />
+            <MRow label="شکایت در ۱۰۰ فاکتور" value={`${num(m.quality.complaints_per_100_inv, 1)} / ${num(b.complaints_per_100_median, 1)}`} />
+            <MRow label="میانگین فاکتور (AOV)" value={`${num(m.value.aov)} / ${num(b.aov_median)}`} />
+            <MRow label="سهم سبد میانگین" value={`${pct(m.market.sow_avg_pct)} / ${pct(b.sow_avg_median)}`} />
+          </MGroup>
+        )}
       </div>
       <p className="xp-note">
         امتیازهای RFM پنجک نسبی بین همه مشتریان‌اند. CLV تاریخی است، نه پیش‌بینی. هزینه: واقعی و در نبود آن برآورد ماهانه.
@@ -658,14 +860,31 @@ export function ExploreCustomerPage() {
   const { id = "" } = useParams();
   const [data, setData] = useState<ExploreBundle | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [asOf, setAsOf] = useState<string | null>(null);
+  const [scrubbing, setScrubbing] = useState(false);
 
   useEffect(() => {
     setData(null);
-    setErr(null);
-    fetchExploreCustomer(id)
-      .then(setData)
-      .catch((e) => setErr(String(e)));
+    setAsOf(null);
   }, [id]);
+
+  useEffect(() => {
+    setErr(null);
+    setScrubbing(true);
+    // debounce: the range input fires on every step while dragging
+    const t = window.setTimeout(() => {
+      fetchExploreCustomer(id, asOf)
+        .then((d) => {
+          setData(d);
+          setScrubbing(false);
+        })
+        .catch((e) => {
+          setErr(String(e));
+          setScrubbing(false);
+        });
+    }, 250);
+    return () => window.clearTimeout(t);
+  }, [id, asOf]);
 
   const complaintById = useMemo(
     () => new Map((data?.complaints ?? []).map((c) => [c.complaint_id, c])),
@@ -738,7 +957,9 @@ export function ExploreCustomerPage() {
         />
       </div>
 
-      {data.metrics && <MetricsPanel m={data.metrics} />}
+      <TimeMachine timeline={data.timeline ?? []} asOf={asOf} onChange={setAsOf} loading={scrubbing} />
+
+      {data.metrics && <MetricsPanel m={data.metrics} monthly={data.monthly ?? []} />}
 
       <Section title="فاکتورها" sub="فاکتور ← خط فروش ← هزینه / QC / شکایت" count={t.invoices} defaultOpen>
         <DrillTable
@@ -799,6 +1020,7 @@ export function ExploreCustomerPage() {
           id={(c) => c.complaint_id}
           detail={(c) => (
             <>
+              <ChainFlow c={c} />
               <p className="xp-text">{val(c.text)}</p>
               {c.resolution_text && (
                 <p className="xp-text xp-resolution"><b>رسیدگی:</b> {val(c.resolution_text)}</p>

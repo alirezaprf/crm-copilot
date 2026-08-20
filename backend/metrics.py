@@ -67,12 +67,16 @@ def _d(v) -> str | None:
     return None if pd.isna(v) else v.strftime("%Y-%m-%d")
 
 
-def customer_metrics(raw: dict) -> dict:
-    """Metrics dict per Customer_ID. Vectorized, about 1s for the workbook."""
+def customer_metrics(raw: dict, ref_date=None) -> dict:
+    """Metrics dict per Customer_ID. Vectorized, about 1s for the workbook.
+
+    ref_date anchors recency ("today"); defaults to the latest sale date in
+    the frames given — pass the as_of date when frames are as-of filtered.
+    """
     lines = line_profit(raw["sales"], raw["actual_costs"], raw["monthly_cost"])
     lines["cid"] = lines["Customer_ID"].astype(str)
     sale_date = pd.to_datetime(lines["Sales_Date"], errors="coerce")
-    ref_date = sale_date.max()
+    ref_date = pd.Timestamp(ref_date) if ref_date is not None else sale_date.max()
 
     g = lines.groupby("cid")
     base = pd.DataFrame({
@@ -190,10 +194,28 @@ def customer_metrics(raw: dict) -> dict:
     base["revenue_rank_pct"] = base["revenue"].rank(pct=True)
     base["profit_rank_pct"] = base["gross_profit"].rank(pct=True)
 
+    # churn signal, no prediction: silent for over 2x their own usual gap
+    base["churn_ratio"] = (base["recency_days"] / base["avg_interval_days"]).where(
+        base["avg_interval_days"] > 0
+    )
+
+    # peer benchmark: segment medians for the metrics a rep compares
+    seg_map = (
+        raw["customers"].assign(cid=raw["customers"]["Customer_ID"].astype(str))
+        .set_index("cid")["Customer_Segment"]
+    )
+    base["segment"] = seg_map
+    seg_median = base.groupby("segment")[
+        ["margin_pct", "avg_delay_days", "complaints_per_100_inv", "aov", "sow_avg_pct"]
+    ].median()
+
     ref = ref_date.strftime("%Y-%m-%d")
     out: dict[str, dict] = {}
     for cid, r in base.iterrows():
         rs, fs, ms = r["r_score"], r["f_score"], r["m_score"]
+        seg = r.get("segment")
+        med = seg_median.loc[seg] if seg in seg_median.index else None
+        churn = r["churn_ratio"]
         out[str(cid)] = {
             "reference_date": ref,
             "rfm": {
@@ -204,6 +226,16 @@ def customer_metrics(raw: dict) -> dict:
                 "f_score": _r(fs, 0),
                 "m_score": _r(ms, 0),
                 "segment": _segment(rs, fs, ms),
+                "churn_ratio": _r(churn, 1),
+                "churn_flag": bool(not pd.isna(churn) and churn > 2),
+            },
+            "benchmark": None if med is None else {
+                "segment": str(seg),
+                "margin_pct_median": _r(med["margin_pct"], 4),
+                "avg_delay_median": _r(med["avg_delay_days"], 1),
+                "complaints_per_100_median": _r(med["complaints_per_100_inv"], 1),
+                "aov_median": _r(med["aov"], 0),
+                "sow_avg_median": _r(med["sow_avg_pct"], 3),
             },
             "value": {
                 "revenue": _r(r["revenue"], 0),

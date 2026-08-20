@@ -46,6 +46,13 @@ def _iso(v) -> str | None:
     return pd.Timestamp(v).strftime("%Y-%m-%d")
 
 
+def _avail(df: pd.DataFrame, ts: pd.Timestamp | None) -> pd.DataFrame:
+    """Keep only rows known on or before ts (no-op when ts is None)."""
+    if ts is None or df.empty or "Available_At" not in df.columns:
+        return df
+    return df[pd.to_datetime(df["Available_At"], errors="coerce") <= ts]
+
+
 def customer_index(raw: dict) -> list[dict]:
     """One row per customer: master fields + a row count for every ERD entity."""
     cust = raw["customers"].copy()
@@ -102,16 +109,16 @@ def customer_index(raw: dict) -> list[dict]:
     return out
 
 
-def _quality_map(raw: dict, line_ids: set) -> dict:
-    q = raw["lab_quality"]
+def _quality_map(raw: dict, line_ids: set, ts=None) -> dict:
+    q = _avail(raw["lab_quality"], ts)
     if q.empty or not line_ids:
         return {}
     hit = q[q["Sales_Line_ID"].astype(str).isin(line_ids)]
     return {str(r["Sales_Line_ID"]): r for r in json_records(hit)}
 
 
-def _cost_map(raw: dict, line_ids: set) -> dict:
-    c = raw["actual_costs"]
+def _cost_map(raw: dict, line_ids: set, ts=None) -> dict:
+    c = _avail(raw["actual_costs"], ts)
     if c.empty or not line_ids:
         return {}
     hit = c[c["Sales_Line_ID"].astype(str).isin(line_ids)]
@@ -121,9 +128,9 @@ def _cost_map(raw: dict, line_ids: set) -> dict:
     return {str(r["Sales_Line_ID"]): r for r in json_records(hit)}
 
 
-def _estimate_map(raw: dict, pairs: set) -> dict:
+def _estimate_map(raw: dict, pairs: set, ts=None) -> dict:
     """(Product_ID, YYYY-MM) -> estimated unit cost, for lines with no actual cost."""
-    est = raw["monthly_cost"]
+    est = _avail(raw["monthly_cost"], ts)
     if est.empty or not pairs:
         return {}
     products = {p for p, _ in pairs}
@@ -139,27 +146,66 @@ def _estimate_map(raw: dict, pairs: set) -> dict:
     return out
 
 
-def customer_bundle(raw: dict, customer_id: str) -> dict:
-    """Everything the ERD hangs off one Customer_ID, nested for drill-down."""
+def _timeline(frames: dict[str, tuple[pd.DataFrame, str]]) -> list[dict]:
+    """Monthly event counts across the customer's whole (unfiltered) history."""
+    months: dict[str, dict] = {}
+    for kind, (df, col) in frames.items():
+        if df.empty or col not in df.columns:
+            continue
+        m = pd.to_datetime(df[col], errors="coerce").dt.strftime("%Y-%m").dropna()
+        for month, count in m.value_counts().items():
+            months.setdefault(month, {"month": month})[kind] = int(count)
+    return [months[k] for k in sorted(months)]
+
+
+def customer_bundle(raw: dict, customer_id: str, as_of: str | None = None) -> dict:
+    """Everything the ERD hangs off one Customer_ID, nested for drill-down.
+
+    When as_of is given, only rows with Available_At <= as_of are shown, and
+    resolution/decision fields that were published later are blanked — the
+    page renders what the company knew on that date.
+    """
     cust = _rows(raw["customers"], "Customer_ID", customer_id)
     if cust.empty:
         return {}
+    ts = None if not as_of else pd.Timestamp(as_of)
 
-    sales = _rows(raw["sales"], "Customer_ID", customer_id).copy()
-    invoices = _rows(raw["invoices"], "Customer_ID", customer_id)
-    collections = _rows(raw["collections"], "Customer_ID", customer_id)
-    complaints = _rows(raw["complaints"], "Customer_ID", customer_id)
-    bridge = _rows(raw["complaint_bridge"], "Customer_ID", customer_id)
-    crm = _rows(raw["crm"], "Customer_ID", customer_id)
-    offers = _rows(raw["offers"], "Customer_ID", customer_id)
-    dev = _rows(raw["dev_requests"], "Customer_ID", customer_id)
-    sow = _rows(raw["share_of_wallet"], "Customer_ID", customer_id)
-    signals = _rows(raw["market_signals"], "Customer_ID", customer_id)
+    sales_all = _rows(raw["sales"], "Customer_ID", customer_id)
+    invoices_all = _rows(raw["invoices"], "Customer_ID", customer_id)
+    complaints_all = _rows(raw["complaints"], "Customer_ID", customer_id)
+    offers_all = _rows(raw["offers"], "Customer_ID", customer_id)
+    crm_all = _rows(raw["crm"], "Customer_ID", customer_id)
+
+    timeline = _timeline({
+        "invoices": (invoices_all, "Invoice_Date"),
+        "complaints": (complaints_all, "Created_At"),
+        "offers": (offers_all, "Offer_Date"),
+        "crm": (crm_all, "Event_Time"),
+    })
+
+    sales = _avail(sales_all, ts).copy()
+    invoices = _avail(invoices_all, ts)
+    collections = _avail(_rows(raw["collections"], "Customer_ID", customer_id), ts)
+    complaints = _avail(complaints_all, ts).copy()
+    bridge = _avail(_rows(raw["complaint_bridge"], "Customer_ID", customer_id), ts)
+    crm = _avail(crm_all, ts)
+    offers = _avail(offers_all, ts).copy()
+    dev = _avail(_rows(raw["dev_requests"], "Customer_ID", customer_id), ts)
+    sow = _avail(_rows(raw["share_of_wallet"], "Customer_ID", customer_id), ts)
+    signals = _avail(_rows(raw["market_signals"], "Customer_ID", customer_id), ts)
+
+    # resolutions/decisions published after as_of are not yet known
+    if ts is not None and not complaints.empty and "Resolution_Available_At" in complaints.columns:
+        late = pd.to_datetime(complaints["Resolution_Available_At"], errors="coerce") > ts
+        complaints.loc[late, ["Resolved_At", "Resolution_Text"]] = None
+    if ts is not None and not offers.empty and "Decision_Available_At" in offers.columns:
+        late = pd.to_datetime(offers["Decision_Available_At"], errors="coerce") > ts
+        offers.loc[late, ["Result", "Decision_At"]] = None
 
     line_ids = set(sales["Sales_Line_ID"].astype(str)) if not sales.empty else set()
     line_ids |= set(bridge["Sales_Line_ID"].astype(str)) if not bridge.empty else set()
-    quality = _quality_map(raw, line_ids)
-    costs = _cost_map(raw, line_ids)
+    quality = _quality_map(raw, line_ids, ts)
+    costs = _cost_map(raw, line_ids, ts)
 
     if not sales.empty:
         sales["Month_Key"] = pd.to_datetime(sales["Sales_Date"], errors="coerce").dt.strftime("%Y-%m")
@@ -170,7 +216,7 @@ def customer_bundle(raw: dict, customer_id: str) -> dict:
         }
     else:
         need_est = set()
-    estimates = _estimate_map(raw, need_est)
+    estimates = _estimate_map(raw, need_est, ts)
 
     # complaint links per sales line, so a line can point back at its complaints
     line_complaints: dict[str, list[str]] = {}
@@ -373,15 +419,27 @@ def customer_bundle(raw: dict, customer_id: str) -> dict:
     keys = {str(l["hembaft_lot_key"]) for l in all_lines if l["hembaft_lot_key"] is not None}
     if not bridge.empty and "Hembaft_Lot_Key" in bridge.columns:
         keys |= {str(v) for v in bridge["Hembaft_Lot_Key"].dropna()}
-    hl = raw["hembaft_lot"]
+    hl = _avail(raw["hembaft_lot"], ts)
     hembaft = json_records(hl[hl["Hembaft_Lot_Key"].astype(str).isin(keys)]) if keys else []
 
     sow_rows = sorted(json_records(sow), key=lambda r: str(r.get("Month_Key") or ""), reverse=True)
     revenue = sum(_f(l["total_amount"]) for l in all_lines)
     known_cost = [l for l in all_lines if l["gross_profit"] is not None]
 
+    monthly: dict[str, dict] = {}
+    for l in all_lines:
+        mk = (l["sales_date"] or "")[:7]
+        if not mk:
+            continue
+        e = monthly.setdefault(mk, {"month": mk, "revenue": 0.0, "kg": 0.0})
+        e["revenue"] += _f(l["total_amount"])
+        e["kg"] += _f(l["quantity"])
+
     return {
         "customer": json_records(cust)[0],
+        "as_of": as_of,
+        "timeline": timeline,
+        "monthly": [monthly[k] for k in sorted(monthly)],
         "totals": {
             "invoices": len(invoice_rows),
             "sales_lines": len(all_lines),

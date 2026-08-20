@@ -137,12 +137,28 @@ def _rename(df: pd.DataFrame, alias: str) -> pd.DataFrame:
     return df.rename(columns=RENAMES.get(alias, {}))
 
 
+def _jalali_to_gregorian(series: pd.Series) -> pd.Series:
+    """Fix mixed-calendar date columns: ' 13xx/mm/dd' rows are Jalali."""
+    import jdatetime
+
+    def conv(v):
+        s = str(v)
+        if len(s) == 10 and s[4] == "/" and s[:2] in ("13", "14"):
+            y, m, d = (int(p) for p in s.split("/"))
+            return jdatetime.date(y, m, d).togregorian().strftime("%Y-%m-%d")
+        return v
+
+    return series.map(conv)
+
+
 def load_workbook(path: Path | None = None) -> dict[str, pd.DataFrame]:
     xlsx = (path or data_dir()) / "demo.xlsx"
     xl = pd.ExcelFile(xlsx)
     raw = {}
     for alias, sheet in SHEETS.items():
         df = _rename(pd.read_excel(xl, sheet), alias)
+        if alias == "customers" and "Relationship_Start_Date" in df.columns:
+            df["Relationship_Start_Date"] = _jalali_to_gregorian(df["Relationship_Start_Date"])
         for col in df.columns:
             if "Date" in col or col.endswith("_At") or col in (
                 "Available_At",

@@ -173,14 +173,22 @@ def product_detail(product_id: str, as_of: date | None = Query(None)):
 # no scorecards, no as-of gating. See backend/explore.py.
 
 _explore_index: list[dict] | None = None
-_explore_metrics: dict | None = None
+_explore_metrics: dict[str, dict] = {}  # key: as_of ISO date or "" for whole history
 
 
-def _get_metrics() -> dict:
-    global _explore_metrics
-    if _explore_metrics is None:
-        _explore_metrics = metrics_module.customer_metrics(get_engine().raw)
-    return _explore_metrics
+def _get_metrics(as_of: str | None = None) -> dict:
+    key = as_of or ""
+    if key not in _explore_metrics:
+        raw = get_engine().raw
+        if as_of:
+            from engine import apply_as_of
+            import pandas as pd
+
+            frames = apply_as_of(raw, pd.Timestamp(as_of))
+            _explore_metrics[key] = metrics_module.customer_metrics(frames, ref_date=as_of)
+        else:
+            _explore_metrics[key] = metrics_module.customer_metrics(raw)
+    return _explore_metrics[key]
 
 
 @app.get("/explore/customers")
@@ -197,11 +205,12 @@ def explore_customers():
 
 
 @app.get("/explore/customers/{customer_id}")
-def explore_customer(customer_id: str):
-    bundle = explore.customer_bundle(get_engine().raw, customer_id)
+def explore_customer(customer_id: str, as_of: date | None = Query(None)):
+    iso = None if as_of is None else as_of.isoformat()
+    bundle = explore.customer_bundle(get_engine().raw, customer_id, iso)
     if not bundle:
         raise HTTPException(404, f"customer {customer_id} not found")
-    bundle["metrics"] = _get_metrics().get(str(customer_id))
+    bundle["metrics"] = _get_metrics(iso).get(str(customer_id))
     return bundle
 
 
