@@ -15,6 +15,7 @@ import { LotsPage } from "./pages/Lots";
 import { ExplorePage, ExploreCustomerPage } from "./pages/Explore";
 import { BacktestPage } from "./pages/Backtest";
 import { RepsPage, RepBriefingPage } from "./pages/Reps";
+import { VocPage } from "./pages/Voc";
 import { AsOfProvider } from "./AsOfContext";
 
 createRoot(document.getElementById("root")!).render(
@@ -34,6 +35,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/explore/backtest" element={<BacktestPage />} />
           <Route path="/explore/reps" element={<RepsPage />} />
           <Route path="/explore/reps/:id" element={<RepBriefingPage />} />
+          <Route path="/explore/voc" element={<VocPage />} />
           <Route path="/explore/:id" element={<ExploreCustomerPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

@@ -631,3 +631,30 @@ export function fetchReps() {
 export function fetchRepBriefing(id: string) {
   return get<RepBriefing>(`/explore/reps/${encodeURIComponent(id)}`);
 }
+
+export type VocTheme = {
+  theme: string;
+  titles: string[];
+  count: number;
+  open: number;
+  customers: number;
+  revenue_linked: number;
+  lots: number;
+  qc_fails: number;
+  trend: number[];
+  dev_type: string | null;
+  dev_requests: number;
+  recent: {
+    complaint_id: string;
+    customer_id: string;
+    created_at: string;
+    severity: string;
+    title: string;
+  }[];
+};
+
+export type VocResult = { llm_model: string | null; months: string[]; themes: VocTheme[] };
+
+export function fetchVoc() {
+  return get<VocResult>("/explore/voc");
+}

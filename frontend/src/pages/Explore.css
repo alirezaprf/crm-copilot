@@ -1109,3 +1109,25 @@
 a.xp-tm-event {
   text-decoration: none;
 }
+
+/* ── voice of customer ────────────────────────────────────────────── */
+
+.xp-voc-trend {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 1.1rem;
+  min-width: 6rem;
+}
+
+.xp-voc-trend i {
+  flex: 1;
+  min-width: 2px;
+  background: var(--line-hi);
+  border-radius: 1px 1px 0 0;
+}
+
+.xp-voc-trend i.on {
+  background: var(--accent);
+  opacity: 0.7;
+}

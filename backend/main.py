@@ -225,6 +225,17 @@ def explore_backtest(month: str):
     return insights_module.backtest(get_engine().raw, _get_segments(), month)
 
 
+_explore_voc: dict | None = None
+
+
+@app.get("/explore/voc")
+def explore_voc():
+    global _explore_voc
+    if _explore_voc is None:
+        _explore_voc = insights_module.voc_themes(get_engine().raw)
+    return _explore_voc
+
+
 @app.get("/explore/reps")
 def explore_reps():
     return {"reps": insights_module.rep_list(get_engine().raw, _get_metrics())}

@@ -328,3 +328,125 @@ def rep_briefing(raw: dict, metrics_map: dict, seg_history: dict, rep_id: str) -
         "open_actions": actions,
         "visits": visits,
     }
+
+
+# --- voice of customer --------------------------------------------------------
+
+def _llm_theme_map(titles: list[tuple[str, int]], dev_types: list[str]) -> tuple[dict, dict, str | None]:
+    """Ask the LLM to merge raw complaint titles into canonical themes and
+    link each theme to a related R&D request type. Returns ({}, {}, None)
+    when no key / call fails — caller falls back to raw titles."""
+    import json as _json
+    import os
+
+    api_key = os.environ.get("OPENAI_API_KEY", "")
+    if not api_key:
+        return {}, {}, None
+    try:
+        from openai import OpenAI
+
+        client = OpenAI(
+            api_key=api_key,
+            base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+            timeout=45,
+        )
+        model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
+        listing = "\n".join(f"- {t} ({n})" for t, n in titles)
+        prompt = (
+            "این عنوان‌های شکایت مشتریان یک کارخانه نخ POY/DTY است (با تعداد تکرار). "
+            "آن‌ها را در ۶ تا ۱۰ تم استاندارد فارسی ادغام کن — عنوان‌های هم‌معنی یک تم بگیرند. "
+            "برای هر تم اگر مرتبط است یکی از این نوع درخواست‌های توسعه را انتخاب کن: "
+            + "، ".join(dev_types)
+            + "؛ وگرنه null.\n"
+            'فقط JSON بده: {"themes": {"<عنوان>": "<تم>"}, "dev_map": {"<تم>": "<نوع توسعه یا null>"}}\n\n'
+            + listing
+        )
+        resp = client.chat.completions.create(
+            model=model,
+            messages=[{"role": "user", "content": prompt}],
+            response_format={"type": "json_object"},
+            temperature=0,
+        )
+        data = _json.loads(resp.choices[0].message.content)
+        themes = {str(k): str(v) for k, v in (data.get("themes") or {}).items()}
+        dev_map = {
+            str(k): (None if v in (None, "null") else str(v))
+            for k, v in (data.get("dev_map") or {}).items()
+        }
+        return themes, dev_map, model
+    except Exception:
+        return {}, {}, None
+
+
+def voc_themes(raw: dict) -> dict:
+    """Cluster complaint free-text into themes, trend them, and attach the
+    revenue, lots, QC fails, and R&D pipeline behind each theme."""
+    cmp_ = raw["complaints"].copy()
+    cmp_["title"] = cmp_["Complaint_Title"].astype(str).str.strip()
+    counts = cmp_["title"].value_counts()
+    dev_types = sorted(raw["dev_requests"]["Request_Type"].astype(str).unique())
+
+    mapping, dev_map, model = _llm_theme_map(list(counts.items()), dev_types)
+    cmp_["theme"] = cmp_["title"].map(lambda t: mapping.get(t, t))
+
+    bridge = raw["complaint_bridge"].copy()
+    sales = raw["sales"]
+    amount = dict(zip(sales["Sales_Line_ID"].astype(str), pd.to_numeric(sales["Total_Amount"], errors="coerce")))
+    lab = raw["lab_quality"]
+    fail_lines = set(lab.loc[lab["Lab_Result"].astype(str) == "رد", "Sales_Line_ID"].astype(str))
+    bridge["cmp"] = bridge["Complaint_ID"].astype(str)
+    link_by_cmp = {k: g for k, g in bridge.groupby("cmp")}
+
+    dev = raw["dev_requests"]
+    dev_counts = dev["Request_Type"].astype(str).value_counts().to_dict()
+
+    month = pd.to_datetime(cmp_["Created_At"], errors="coerce").dt.strftime("%Y-%m")
+    all_months = sorted(m for m in month.dropna().unique())
+
+    themes = []
+    for theme, grp in cmp_.groupby("theme"):
+        ids = grp["Complaint_ID"].astype(str)
+        revenue = 0.0
+        lots: set[str] = set()
+        qc_fails = 0
+        for cid_ in ids:
+            g = link_by_cmp.get(cid_)
+            if g is None:
+                continue
+            for _, r in g.iterrows():
+                sid = str(r["Sales_Line_ID"])
+                v = amount.get(sid)
+                if v is not None and not pd.isna(v):
+                    revenue += float(v)
+                if not pd.isna(r.get("Lot_ID")):
+                    lots.add(str(r["Lot_ID"]))
+                if sid in fail_lines:
+                    qc_fails += 1
+        trend = month[grp.index].value_counts().to_dict()
+        dev_type = dev_map.get(str(theme))
+        recent = grp.sort_values("Created_At", ascending=False).head(5)
+        themes.append({
+            "theme": str(theme),
+            "titles": sorted(grp["title"].unique().tolist()),
+            "count": int(len(grp)),
+            "open": int(grp["Resolved_At"].isna().sum()),
+            "customers": int(grp["Customer_ID"].nunique()),
+            "revenue_linked": round(revenue, 0),
+            "lots": len(lots),
+            "qc_fails": qc_fails,
+            "trend": [int(trend.get(m, 0)) for m in all_months],
+            "dev_type": dev_type,
+            "dev_requests": int(dev_counts.get(dev_type, 0)) if dev_type else 0,
+            "recent": [
+                {
+                    "complaint_id": str(r["Complaint_ID"]),
+                    "customer_id": str(r["Customer_ID"]),
+                    "created_at": str(r["Created_At"])[:10],
+                    "severity": str(r["Severity"]),
+                    "title": str(r["title"]),
+                }
+                for _, r in recent.iterrows()
+            ],
+        })
+    themes.sort(key=lambda t: -t["count"])
+    return {"llm_model": model, "months": all_months, "themes": themes}

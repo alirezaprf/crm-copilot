@@ -301,6 +301,7 @@ export function ExplorePage() {
         <nav className="xp-tools">
           <Link to="/explore/backtest">🔮 بک‌تست هشدار ریزش</Link>
           <Link to="/explore/reps">🌅 کیف فروشنده</Link>
+          <Link to="/explore/voc">🗣️ صدای مشتری</Link>
         </nav>
       </header>
 
