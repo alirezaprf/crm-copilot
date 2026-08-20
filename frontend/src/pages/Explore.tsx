@@ -404,25 +404,76 @@ function monthEnd(month: string): string {
   return `${month}-${String(last).padStart(2, "0")}`;
 }
 
+function monthRange(a: string, b: string): string[] {
+  const out: string[] = [];
+  let [y, m] = a.split("-").map(Number);
+  const [ye, me] = b.split("-").map(Number);
+  while (y < ye || (y === ye && m <= me)) {
+    out.push(`${y}-${String(m).padStart(2, "0")}`);
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+  }
+  return out;
+}
+
 /**
  * Timeline scrubber: monthly activity bars over the customer's full history,
  * with a slider that re-renders the page as it was known on that date.
  */
 function TimeMachine({
   timeline,
+  segments,
+  dates,
   asOf,
   onChange,
   loading,
 }: {
   timeline: TimelineMonth[];
+  segments: { month: string; segment: string }[];
+  dates: string[];
   asOf: string | null;
   onChange: (v: string | null) => void;
   loading: boolean;
 }) {
-  const months = timeline.map((t) => t.month);
-  const max = months.length; // last position = live / whole history
-  const idx = asOf ? months.findIndex((m) => asOf.startsWith(m)) : max;
-  const value = idx < 0 ? max : idx;
+  const segByMonth = new Map(segments.map((s) => [s.month, s.segment]));
+  // segment changes over the FULL history — at-risk usually happens in quiet
+  // months with no events, so these come from segments, not the event months
+  const changes: { month: string; segment: string }[] = [];
+  let prevSeg: string | undefined;
+  for (const s of segments) {
+    if (s.segment !== prevSeg) {
+      changes.push(s);
+      prevSeg = s.segment;
+    }
+  }
+  // month axis: continuous from first activity to the last segment change,
+  // so quiet months (where segments degrade) are visible
+  const evMonths = timeline.map((t) => t.month);
+  const lastChange = changes.length > 0 ? changes[changes.length - 1].month : null;
+  const axisStart = [evMonths[0], segments[0]?.month].filter(Boolean).sort()[0];
+  const axisEnd = [evMonths[evMonths.length - 1], lastChange]
+    .filter((x): x is string => Boolean(x))
+    .sort()
+    .reverse()[0];
+  const months = axisStart && axisEnd ? monthRange(axisStart, axisEnd) : evMonths;
+  const eventByMonth = new Map(timeline.map((t) => [t.month, t]));
+  const usedSegs = [...new Set(months.map((m) => segByMonth.get(m)).filter(Boolean))] as string[];
+  // slider stops = every distinct date the knowable data changed
+  const stops = dates.length > 0 ? dates : months.map(monthEnd);
+  const max = stops.length; // last position = live / whole history
+  let value = max;
+  if (asOf) {
+    // latest stop at or before asOf
+    let lo = 0;
+    for (let i = 0; i < stops.length; i++) {
+      if (stops[i] <= asOf) lo = i;
+      else break;
+    }
+    value = lo;
+  }
   const peak = Math.max(1, ...timeline.map((t) => (t.invoices ?? 0) + (t.offers ?? 0) + (t.crm ?? 0) + (t.complaints ?? 0)));
 
   if (months.length === 0) return null;
@@ -437,7 +488,22 @@ function TimeMachine({
         );
 
   const atEnd = value >= max;
-  const current = atEnd ? "کل تاریخچه" : months[value];
+  const current = atEnd ? "کل تاریخچه" : stops[value];
+  const currentMonth = atEnd ? null : current.slice(0, 7);
+
+  // cursor position on the month-cell track
+  let cursorPct = 100;
+  if (currentMonth != null) {
+    const exact = months.indexOf(currentMonth);
+    if (exact >= 0) {
+      const day = Number(current.slice(8, 10)) || 15;
+      cursorPct = ((exact + day / 31) / months.length) * 100;
+    } else {
+      const before = months.filter((m) => m < currentMonth).length;
+      cursorPct = (before / months.length) * 100;
+    }
+  }
+  const isDim = (m: string) => currentMonth != null && m > currentMonth;
 
   return (
     <div className={`xp-tm${loading ? " loading" : ""}`}>
@@ -454,24 +520,41 @@ function TimeMachine({
       <div className="xp-tm-strip" dir="ltr">
         <div className="xp-tm-track">
           <div className="xp-tm-bars" aria-hidden="true">
-            {timeline.map((t, i) => {
-              const total = (t.invoices ?? 0) + (t.offers ?? 0) + (t.crm ?? 0) + (t.complaints ?? 0);
-              const dim = !atEnd && i > value;
+            {months.map((m) => {
+              const t = eventByMonth.get(m);
+              const total = t ? (t.invoices ?? 0) + (t.offers ?? 0) + (t.crm ?? 0) + (t.complaints ?? 0) : 0;
               return (
-                <div key={t.month} className={`xp-tm-bar${dim ? " dim" : ""}`} title={`${t.month} — ${total} رویداد`}>
-                  <i style={{ height: `${Math.max(8, (total / peak) * 100)}%` }} className={t.complaints ? "cmp" : undefined} />
+                <div key={m} className={`xp-tm-bar${isDim(m) ? " dim" : ""}`} title={`${m} — ${total} رویداد`}>
+                  <i
+                    style={{ height: total > 0 ? `${Math.max(8, (total / peak) * 100)}%` : "2px" }}
+                    className={t?.complaints ? "cmp" : total === 0 ? "empty" : undefined}
+                  />
                 </div>
               );
             })}
           </div>
           <div
             className={`xp-tm-cursor${atEnd ? " end" : ""}`}
-            style={{ insetInlineStart: `${(value / max) * 100}%` }}
+            style={{ insetInlineStart: `${cursorPct}%` }}
             aria-hidden="true"
           >
             <span className="xp-tm-bubble">{current}</span>
           </div>
         </div>
+        {segments.length > 0 && (
+          <div className="xp-tm-seg" aria-label="سگمنت RFM در طول زمان">
+            {months.map((m) => {
+              const sg = segByMonth.get(m);
+              return (
+                <span
+                  key={m}
+                  className={`xp-tm-seg-cell ${sg ? SEG_CLASS[sg] ?? "" : "none"}${isDim(m) ? " dim" : ""}`}
+                  title={sg ? `${m} — ${sg}` : m}
+                />
+              );
+            })}
+          </div>
+        )}
         <input
           type="range"
           min={0}
@@ -481,7 +564,7 @@ function TimeMachine({
           aria-valuetext={current}
           onChange={(e) => {
             const v = Number(e.target.value);
-            onChange(v >= max ? null : monthEnd(months[v]));
+            onChange(v >= max ? null : stops[v]);
           }}
         />
         <div className="xp-tm-axis mono">
@@ -490,6 +573,29 @@ function TimeMachine({
           ))}
         </div>
       </div>
+      {changes.length > 0 && (
+        <div className="xp-tm-events">
+          <span className="xp-tm-events-label">تغییر سگمنت:</span>
+          {changes.map((c) => (
+            <button
+              key={c.month}
+              type="button"
+              className={`xp-tm-event ${SEG_CLASS[c.segment] ?? ""}`}
+              title={`پرش به ${c.month}`}
+              onClick={() => onChange(monthEnd(c.month))}
+            >
+              <span className="mono">{c.month}</span> {c.segment}
+            </button>
+          ))}
+          <span className="xp-tm-legend">
+            {usedSegs.map((sg) => (
+              <span key={sg} className="xp-tm-legend-item">
+                <i className={`xp-tm-swatch ${SEG_CLASS[sg] ?? ""}`} /> {sg}
+              </span>
+            ))}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -578,12 +684,22 @@ function ChainFlow({ c }: { c: ExploreComplaint }) {
 /* ── marketing metrics panel ──────────────────────────────────────── */
 
 const SEG_TONE: Record<string, string> = {
-  "قهرمان": "ok",
+  "طلایی": "info",
   "وفادار": "ok",
-  "امیدبخش": "warn",
+  "امیدبخش": "ok",
   "نیازمند توجه": "warn",
   "در خطر ریزش (باارزش)": "risk",
-  "خفته": "risk",
+  "راکد": "neutral",
+};
+
+/** timeline band color classes per RFM segment */
+const SEG_CLASS: Record<string, string> = {
+  "طلایی": "gold",
+  "وفادار": "loyal",
+  "امیدبخش": "promising",
+  "نیازمند توجه": "attention",
+  "در خطر ریزش (باارزش)": "atrisk",
+  "راکد": "dormant",
 };
 
 function pct(v: number | null | undefined, digits = 1): string {
@@ -957,7 +1073,14 @@ export function ExploreCustomerPage() {
         />
       </div>
 
-      <TimeMachine timeline={data.timeline ?? []} asOf={asOf} onChange={setAsOf} loading={scrubbing} />
+      <TimeMachine
+        timeline={data.timeline ?? []}
+        segments={data.segments ?? []}
+        dates={data.event_dates ?? []}
+        asOf={asOf}
+        onChange={setAsOf}
+        loading={scrubbing}
+      />
 
       {data.metrics && <MetricsPanel m={data.metrics} monthly={data.monthly ?? []} />}
 

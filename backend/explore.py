@@ -175,6 +175,11 @@ def customer_bundle(raw: dict, customer_id: str, as_of: str | None = None) -> di
     complaints_all = _rows(raw["complaints"], "Customer_ID", customer_id)
     offers_all = _rows(raw["offers"], "Customer_ID", customer_id)
     crm_all = _rows(raw["crm"], "Customer_ID", customer_id)
+    collections_all = _rows(raw["collections"], "Customer_ID", customer_id)
+    bridge_all = _rows(raw["complaint_bridge"], "Customer_ID", customer_id)
+    dev_all = _rows(raw["dev_requests"], "Customer_ID", customer_id)
+    sow_all = _rows(raw["share_of_wallet"], "Customer_ID", customer_id)
+    signals_all = _rows(raw["market_signals"], "Customer_ID", customer_id)
 
     timeline = _timeline({
         "invoices": (invoices_all, "Invoice_Date"),
@@ -183,16 +188,35 @@ def customer_bundle(raw: dict, customer_id: str, as_of: str | None = None) -> di
         "crm": (crm_all, "Event_Time"),
     })
 
+    # every distinct date on which the knowable data changed — scrubber stops
+    event_dates: set[str] = set()
+    for frame, cols in (
+        (sales_all, ("Available_At",)),
+        (invoices_all, ("Available_At",)),
+        (collections_all, ("Available_At",)),
+        (complaints_all, ("Available_At", "Resolution_Available_At")),
+        (offers_all, ("Available_At", "Decision_Available_At")),
+        (crm_all, ("Available_At",)),
+        (bridge_all, ("Available_At",)),
+        (dev_all, ("Available_At",)),
+        (sow_all, ("Available_At",)),
+        (signals_all, ("Available_At",)),
+    ):
+        for c in cols:
+            if not frame.empty and c in frame.columns:
+                d = pd.to_datetime(frame[c], errors="coerce").dropna()
+                event_dates.update(d.dt.strftime("%Y-%m-%d"))
+
     sales = _avail(sales_all, ts).copy()
     invoices = _avail(invoices_all, ts)
-    collections = _avail(_rows(raw["collections"], "Customer_ID", customer_id), ts)
+    collections = _avail(collections_all, ts)
     complaints = _avail(complaints_all, ts).copy()
-    bridge = _avail(_rows(raw["complaint_bridge"], "Customer_ID", customer_id), ts)
+    bridge = _avail(bridge_all, ts)
     crm = _avail(crm_all, ts)
     offers = _avail(offers_all, ts).copy()
-    dev = _avail(_rows(raw["dev_requests"], "Customer_ID", customer_id), ts)
-    sow = _avail(_rows(raw["share_of_wallet"], "Customer_ID", customer_id), ts)
-    signals = _avail(_rows(raw["market_signals"], "Customer_ID", customer_id), ts)
+    dev = _avail(dev_all, ts)
+    sow = _avail(sow_all, ts)
+    signals = _avail(signals_all, ts)
 
     # resolutions/decisions published after as_of are not yet known
     if ts is not None and not complaints.empty and "Resolution_Available_At" in complaints.columns:
@@ -439,6 +463,7 @@ def customer_bundle(raw: dict, customer_id: str, as_of: str | None = None) -> di
         "customer": json_records(cust)[0],
         "as_of": as_of,
         "timeline": timeline,
+        "event_dates": sorted(event_dates),
         "monthly": [monthly[k] for k in sorted(monthly)],
         "totals": {
             "invoices": len(invoice_rows),

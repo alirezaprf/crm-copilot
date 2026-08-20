@@ -503,6 +503,8 @@ export type ExploreBundle = {
   as_of: string | null;
   timeline: TimelineMonth[];
   monthly: MonthlyPoint[];
+  segments: SegmentPoint[];
+  event_dates: string[];
 };
 
 export type TimelineMonth = {
@@ -514,6 +516,8 @@ export type TimelineMonth = {
 };
 
 export type MonthlyPoint = { month: string; revenue: number; kg: number };
+
+export type SegmentPoint = { month: string; segment: string };
 
 export function fetchExploreIndex() {
   return get<{ customers: ExploreIndexRow[] }>("/explore/customers");

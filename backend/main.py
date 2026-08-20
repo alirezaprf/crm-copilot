@@ -174,6 +174,14 @@ def product_detail(product_id: str, as_of: date | None = Query(None)):
 
 _explore_index: list[dict] | None = None
 _explore_metrics: dict[str, dict] = {}  # key: as_of ISO date or "" for whole history
+_explore_segments: dict | None = None
+
+
+def _get_segments() -> dict:
+    global _explore_segments
+    if _explore_segments is None:
+        _explore_segments = metrics_module.segment_history(get_engine().raw)
+    return _explore_segments
 
 
 def _get_metrics(as_of: str | None = None) -> dict:
@@ -211,6 +219,7 @@ def explore_customer(customer_id: str, as_of: date | None = Query(None)):
     if not bundle:
         raise HTTPException(404, f"customer {customer_id} not found")
     bundle["metrics"] = _get_metrics(iso).get(str(customer_id))
+    bundle["segments"] = _get_segments().get(str(customer_id), [])
     return bundle
 
 

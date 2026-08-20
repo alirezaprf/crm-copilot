@@ -17,11 +17,11 @@ OFFER_ACCEPTED = "قبول"
 OFFER_DECIDED = {"قبول", "رد", "منقضی‌شده"}
 DEV_APPROVED = "نمونه تأیید"
 
-SEG_CHAMPION = "قهرمان"
+SEG_CHAMPION = "طلایی"
 SEG_LOYAL = "وفادار"
 SEG_PROMISING = "امیدبخش"
 SEG_AT_RISK = "در خطر ریزش (باارزش)"
-SEG_HIBERNATING = "خفته"
+SEG_HIBERNATING = "راکد"
 SEG_ATTENTION = "نیازمند توجه"
 
 
@@ -286,4 +286,69 @@ def customer_metrics(raw: dict, ref_date=None) -> dict:
                 "main_competitor": None if pd.isna(r["main_competitor"]) else str(r["main_competitor"]),
             },
         }
+    return out
+
+
+def segment_history(raw: dict) -> dict:
+    """RFM segment per customer per month-end, across the whole population.
+
+    Cumulative frequency / revenue / last-sale up to each month (by
+    Available_At month, matching the scrubber's knowledge-date semantics),
+    scored cross-sectionally among customers active by that month. Vectorized:
+    one crosstab per measure plus one small rank pass per month.
+    """
+    inv = raw["invoices"]
+    sales = raw["sales"]
+    icid = inv["Customer_ID"].astype(str)
+    inv_m = pd.to_datetime(inv["Available_At"], errors="coerce").dt.to_period("M")
+    scid = sales["Customer_ID"].astype(str)
+    s_m = pd.to_datetime(sales["Available_At"], errors="coerce").dt.to_period("M")
+    rev = pd.to_numeric(sales["Total_Amount"], errors="coerce").fillna(0)
+    sd = pd.to_datetime(sales["Sales_Date"], errors="coerce")
+
+    months = pd.period_range(min(inv_m.min(), s_m.min()), max(inv_m.max(), s_m.max()), freq="M")
+    cids = sorted(set(icid))
+
+    freq = (
+        pd.crosstab(icid, inv_m)
+        .reindex(index=cids, columns=months, fill_value=0)
+        .cumsum(axis=1)
+    )
+    revm = (
+        rev.groupby([scid, s_m]).sum().unstack(fill_value=0)
+        .reindex(index=cids, columns=months, fill_value=0)
+        .cumsum(axis=1)
+    )
+    # last sale date known by each month: per-month max, forward-filled
+    lastm = (
+        sd.groupby([scid, s_m]).max().unstack()
+        .reindex(index=cids, columns=months)
+        .ffill(axis=1)
+    )
+
+    out: dict[str, list] = {c: [] for c in cids}
+    for m in months:
+        active = freq[m] > 0
+        if not active.any():
+            continue
+        mend = m.to_timestamp(how="end")
+        rec = (mend - pd.to_datetime(lastm.loc[active, m])).dt.days
+        rs = _score(rec, higher_is_better=False)
+        fs = _score(freq.loc[active, m], higher_is_better=True)
+        ms = _score(revm.loc[active, m], higher_is_better=True)
+        fm = (fs + ms) / 2
+        seg = np.select(
+            [
+                (rs >= 4) & (fm >= 4),
+                (rs >= 3) & (fm >= 3),
+                rs >= 4,
+                (rs <= 2) & (fm >= 4),
+                (rs <= 2) & (fm <= 2),
+            ],
+            [SEG_CHAMPION, SEG_LOYAL, SEG_PROMISING, SEG_AT_RISK, SEG_HIBERNATING],
+            default=SEG_ATTENTION,
+        )
+        mk = str(m)
+        for cid, sg in zip(rs.index, seg):
+            out[cid].append({"month": mk, "segment": sg})
     return out
