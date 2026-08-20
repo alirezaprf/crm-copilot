@@ -115,20 +115,42 @@ export function BacktestPage() {
               <span className="xp-tile-sub">از پرچم‌خورده‌ها</span>
             </div>
             <div className="xp-tile">
-              <span className="xp-tile-label">نرخ پایه ریزش</span>
+              <span className="xp-tile-label">پایه ساده (گمراه‌کننده)</span>
               <span className="xp-tile-value">{pct(result.baseline_churn)}</span>
-              <span className="xp-tile-sub">{num(result.peers_active)} مشتری فعالِ بدون پرچم</span>
+              <span className="xp-tile-sub">
+                {num(result.peers_active)} مشتری فعال — این‌ها طبق تعریف تازه خرید کرده‌اند
+              </span>
             </div>
-            <div className="xp-tile ok">
-              <span className="xp-tile-label">برتری نسبت به شانس</span>
-              <span className="xp-tile-value">{result.lift == null ? "—" : `${result.lift}×`}</span>
-              <span className="xp-tile-sub">دقت ÷ نرخ پایه</span>
+            <div className="xp-tile warn">
+              <span className="xp-tile-label">پایه هم‌شرایط (منصفانه)</span>
+              <span className="xp-tile-value">{pct(result.matched_churn)}</span>
+              <span className="xp-tile-sub">
+                {num(result.matched_n)} مشتری بدون پرچم با همان فاصله سکوت
+                ({result.flagged_gap_min}–{result.flagged_gap_max} ماه)
+              </span>
+            </div>
+            <div className={`xp-tile ${(result.matched_lift ?? 0) >= 1.2 ? "ok" : "risk"}`}>
+              <span className="xp-tile-label">برتری واقعی پرچم</span>
+              <span className="xp-tile-value">
+                {result.matched_lift == null ? "—" : `${result.matched_lift}×`}
+              </span>
+              <span className="xp-tile-sub">دقت ÷ پایه هم‌شرایط</span>
             </div>
           </div>
 
           {result.truncated && (
             <p className="xp-note">⚠ افق نتیجه از انتهای داده بیرون می‌زند؛ نتیجه ناقص است.</p>
           )}
+
+          <div className="xp-finding">
+            <b>یافته صادقانه:</b> مقایسه با «پایه ساده» ({pct(result.baseline_churn)}) عدد چشمگیر{" "}
+            {result.lift}× می‌دهد، اما گمراه‌کننده است: مشتریان پرچم‌خورده در زمان پرچم{" "}
+            {result.flagged_gap_min} تا {result.flagged_gap_max} ماه ساکت بوده‌اند، در حالی که گروه پایه
+            طبق تعریف تازه خرید کرده‌اند. وقتی فاصله سکوت را ثابت نگه داریم، برتری پرچم به{" "}
+            <b>{result.matched_lift}×</b> می‌رسد — یعنی در این داده، سیگنالِ واقعی «تازگی خرید» است و
+            برچسب RFM چیزی به آن اضافه نمی‌کند. همین که این هارنس می‌تواند چنین چیزی را نشان دهد، ارزش
+            اصلی آن است.
+          </div>
 
           <div className="xp-table-wrap">
             <table className="xp-table">

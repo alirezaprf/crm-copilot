@@ -1131,3 +1131,35 @@ a.xp-tm-event {
   background: var(--accent);
   opacity: 0.7;
 }
+
+/* ── honest-finding callout ───────────────────────────────────────── */
+
+.xp-finding {
+  font-size: 0.7rem;
+  line-height: 1.85;
+  color: var(--ink);
+  background: var(--warn-dim);
+  border: 1px solid var(--warn);
+  border-radius: 6px;
+  padding: 0.6rem 0.8rem;
+  margin-block: 0.7rem;
+  max-width: 78ch;
+}
+
+/* ── VoC rank badge ───────────────────────────────────────────────── */
+
+.xp-voc-rank {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+.xp-voc-rank i {
+  font-style: normal;
+  font-size: 0.58rem;
+  font-weight: 700;
+}
+
+.xp-voc-rank i.up { color: var(--risk); }
+.xp-voc-rank i.down { color: var(--success); }

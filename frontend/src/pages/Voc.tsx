@@ -20,10 +20,24 @@ function TrendBars({ values }: { values: number[] }) {
   );
 }
 
+/** Rank badge with the change since the previous stop. */
+function Rank({ rank, prev }: { rank: number | null; prev: number | null }) {
+  if (rank == null) return <span className="xp-note">—</span>;
+  const delta = prev == null ? 0 : prev - rank;
+  return (
+    <span className="xp-voc-rank">
+      <b>#{rank}</b>
+      {delta > 0 && <i className="up">▲{delta}</i>}
+      {delta < 0 && <i className="down">▼{-delta}</i>}
+    </span>
+  );
+}
+
 export function VocPage() {
   const [data, setData] = useState<VocResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [step, setStep] = useState<number | null>(null);
 
   useEffect(() => {
     fetchVoc().then(setData).catch((e) => setErr(String(e)));
@@ -37,6 +51,10 @@ export function VocPage() {
       </div>
     );
 
+  const last = data.steps.length - 1;
+  const stepIdx = step == null ? last : Math.min(step, last);
+  const view = [...data.themes].sort((a, b) => b.by_step[stepIdx] - a.by_step[stepIdx]);
+
   return (
     <div className="xp-page">
       <header className="xp-head">
@@ -49,15 +67,52 @@ export function VocPage() {
         </p>
       </header>
 
+      <div className="xp-tm">
+        <div className="xp-tm-head">
+          <span className="xp-tm-title">ماشین زمان شکایات</span>
+          <span className="xp-tm-label mono">
+            {stepIdx === last ? `کل تاریخچه تا ${data.steps[last]}` : `تا پایان ${data.steps[stepIdx]}`}
+          </span>
+          {step !== null && step !== last && (
+            <button type="button" className="xp-tm-reset" onClick={() => setStep(null)}>
+              نمایش همه
+            </button>
+          )}
+        </div>
+        <div className="xp-tm-strip" dir="ltr">
+          <input
+            type="range"
+            min={0}
+            max={last}
+            value={stepIdx}
+            aria-label="ماشین زمان شکایات"
+            aria-valuetext={data.steps[stepIdx]}
+            onChange={(e) => setStep(Number(e.target.value))}
+          />
+          <div className="xp-tm-axis mono">
+            {data.steps.map((s) => (
+              <span key={s}>{s}</span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {stepIdx !== last && (
+        <p className="xp-note">
+          ستون‌های «شکایت» و «رتبه» تجمعی تا پایان {data.steps[stepIdx]} هستند؛ بقیه ستون‌ها کل تاریخچه‌اند.
+        </p>
+      )}
+
       <div className="xp-table-wrap">
         <table className="xp-table">
           <thead>
             <tr>
               <th>تم</th>
+              <th className="num">رتبه</th>
               <th className="num">شکایت</th>
               <th className="num">باز</th>
               <th className="num">مشتری</th>
-              <th className="num">درآمد خطوط متصل</th>
+              <th className="num">مبلغ خطوط شکایت‌شده</th>
               <th className="num">لات</th>
               <th className="num">QC مردود</th>
               <th>روند</th>
@@ -65,11 +120,17 @@ export function VocPage() {
             </tr>
           </thead>
           <tbody>
-            {data.themes.map((t: VocTheme) => (
+            {view.map((t: VocTheme) => (
               <Fragment key={t.theme}>
                 <tr className="clickable" onClick={() => setOpen(open === t.theme ? null : t.theme)}>
                   <td className="wide"><b>{t.theme}</b></td>
-                  <td className="num">{num(t.count)}</td>
+                  <td className="num">
+                    <Rank
+                      rank={t.rank_by_step[stepIdx]}
+                      prev={stepIdx > 0 ? t.rank_by_step[stepIdx - 1] : null}
+                    />
+                  </td>
+                  <td className="num">{num(t.by_step[stepIdx])}</td>
                   <td className="num">{t.open > 0 ? <span className="xp-badge warn">{num(t.open)}</span> : "—"}</td>
                   <td className="num">{num(t.customers)}</td>
                   <td className="num">{num(t.revenue_linked)}</td>
@@ -90,7 +151,7 @@ export function VocPage() {
                 </tr>
                 {open === t.theme && (
                   <tr className="xp-detail-row">
-                    <td className="xp-detail-cell" colSpan={9}>
+                    <td className="xp-detail-cell" colSpan={10}>
                       <div className="xp-detail">
                         <p className="xp-note">عنوان‌های خام ادغام‌شده: {t.titles.join(" · ")}</p>
                         <div className="xp-sub">
@@ -118,9 +179,7 @@ export function VocPage() {
         </table>
       </div>
       <p className="xp-note">
-        درآمد = مجموع مبلغ خطوط فروش متصل به شکایت‌های تم از طریق اتصال_شکایت. پیوند R&D توسط LLM بین تم و
-        نوع درخواست توسعه برقرار شده است.
-      </p>
+        مبلغ خطوط فروش مرتبط با شکایت، برآورد زیان نیست. این داده‌ها ساختگی‌اند.</p>
     </div>
   );
 }

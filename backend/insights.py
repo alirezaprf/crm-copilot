@@ -7,11 +7,16 @@ no predictions, no models. Built to show what CAN be built.
 
 from __future__ import annotations
 
+import hashlib
+import json
+from pathlib import Path
+
 import pandas as pd
 
 from metrics import SEG_AT_RISK
 
 CHURN_HORIZON = 6  # months without any new invoice = churned
+VOC_STEPS = 10  # timeline stops across the complaint history
 
 
 def _inv_months(raw: dict) -> pd.DataFrame:
@@ -86,6 +91,26 @@ def backtest(raw: dict, seg_history: dict, month: str) -> dict:
     peer_churned = sum(1 for c in peers if c not in returned)
     precision = churned_n / len(flagged) if flagged else None
     baseline = peer_churned / len(peers) if peers else None
+
+    # HONEST BASELINE. The naive one above compares already-silent flagged
+    # customers against peers who are active by construction, so it mostly
+    # measures "silence predicts silence". The matched baseline holds the
+    # silence gap constant, isolating whether the RFM flag adds anything.
+    last_by_cid = inv[inv["m"] <= per].groupby("cid")["m"].max()
+    gaps = {c: (per - m).n for c, m in last_by_cid.items()}
+    flagged_gaps = [gaps[c] for c in flagged if c in gaps]
+    matched_churn = matched_n = None
+    gap_lo = gap_hi = None
+    if flagged_gaps:
+        gap_lo, gap_hi = min(flagged_gaps), max(flagged_gaps)
+        matched = [
+            c for c, g in gaps.items()
+            if gap_lo <= g <= gap_hi and c not in set(flagged)
+        ]
+        matched_n = len(matched)
+        if matched:
+            matched_churn = sum(1 for c in matched if c not in returned) / matched_n
+
     return {
         "month": month,
         "horizon_months": CHURN_HORIZON,
@@ -97,6 +122,13 @@ def backtest(raw: dict, seg_history: dict, month: str) -> dict:
         "peers_churned": peer_churned,
         "baseline_churn": None if baseline is None else round(baseline, 3),
         "lift": None if not precision or not baseline else round(precision / baseline, 1),
+        "flagged_gap_min": gap_lo,
+        "flagged_gap_max": gap_hi,
+        "matched_n": matched_n,
+        "matched_churn": None if matched_churn is None else round(matched_churn, 3),
+        "matched_lift": (
+            None if not precision or not matched_churn else round(precision / matched_churn, 2)
+        ),
         "customers": rows,
     }
 
@@ -176,6 +208,20 @@ def offer_reco(raw: dict, customer_id: str, margin_pct: float | None) -> dict:
     own_decided = own[own["Result"].astype(str).isin(DECIDED)]
     own_accepted = own_decided[own_decided["Result"].astype(str) == ACCEPTED]
 
+    # Compare offer outcomes with the baseline.
+    overall = len(decided[decided["Result"].astype(str) == ACCEPTED]) / max(len(decided), 1)
+    best = recos[0] if recos else None
+    signal = None
+    if best:
+        se = (overall * (1 - overall) / best["n"]) ** 0.5
+        z = (best["win_rate"] - overall) / se if se > 0 else 0.0
+        signal = {
+            "overall_accept_rate": round(overall, 3),
+            "best_z": round(z, 2),
+            # multiple cells are scanned, so 2 SD is the informal floor here
+            "is_significant": bool(abs(z) >= 2),
+        }
+
     return {
         "customer_id": cid,
         "segment": segment,
@@ -183,6 +229,7 @@ def offer_reco(raw: dict, customer_id: str, margin_pct: float | None) -> dict:
         "peer_count": len(peers),
         "pool_offers": int(len(pool)),
         "margin_pct": margin_pct,
+        "signal": signal,
         "own_offers": int(len(own)),
         "own_decided": int(len(own_decided)),
         "own_accepted": int(len(own_accepted)),
@@ -332,14 +379,39 @@ def rep_briefing(raw: dict, metrics_map: dict, seg_history: dict, rep_id: str) -
 
 # --- voice of customer --------------------------------------------------------
 
+VOC_CACHE = Path(__file__).parent / ".cache" / "voc_themes.json"
+
+
+def _voc_cache_key(titles: list[tuple[str, int]], model: str) -> str:
+    """Cache is invalid if the complaint titles or the model changed."""
+    payload = json.dumps([sorted(t for t, _ in titles), model], ensure_ascii=False)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+
 def _llm_theme_map(titles: list[tuple[str, int]], dev_types: list[str]) -> tuple[dict, dict, str | None]:
-    """Ask the LLM to merge raw complaint titles into canonical themes and
-    link each theme to a related R&D request type. Returns ({}, {}, None)
-    when no key / call fails — caller falls back to raw titles."""
+    """Merge raw complaint titles into canonical themes and link each theme to
+    an R&D request type.
+
+    Result is persisted to backend/.cache/voc_themes.json and reused on every
+    later start — the LLM is called only when that file is missing or its key
+    (titles + model) no longer matches. Returns ({}, {}, None) when there is no
+    key or the call fails, and the caller falls back to raw titles.
+    """
     import json as _json
     import os
 
     api_key = os.environ.get("OPENAI_API_KEY", "")
+    model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
+    key = _voc_cache_key(titles, model)
+
+    if VOC_CACHE.exists():
+        try:
+            cached = _json.loads(VOC_CACHE.read_text(encoding="utf-8"))
+            if cached.get("key") == key:
+                return cached["themes"], cached["dev_map"], cached.get("model")
+        except Exception:
+            pass  # unreadable/stale cache — fall through and regenerate
+
     if not api_key:
         return {}, {}, None
     try:
@@ -373,6 +445,18 @@ def _llm_theme_map(titles: list[tuple[str, int]], dev_types: list[str]) -> tuple
             str(k): (None if v in (None, "null") else str(v))
             for k, v in (data.get("dev_map") or {}).items()
         }
+        try:
+            VOC_CACHE.parent.mkdir(parents=True, exist_ok=True)
+            VOC_CACHE.write_text(
+                _json.dumps(
+                    {"key": key, "model": model, "themes": themes, "dev_map": dev_map},
+                    ensure_ascii=False,
+                    indent=1,
+                ),
+                encoding="utf-8",
+            )
+        except OSError:
+            pass  # cache is an optimization, never fatal
         return themes, dev_map, model
     except Exception:
         return {}, {}, None
@@ -402,6 +486,17 @@ def voc_themes(raw: dict) -> dict:
 
     month = pd.to_datetime(cmp_["Created_At"], errors="coerce").dt.strftime("%Y-%m")
     all_months = sorted(m for m in month.dropna().unique())
+
+    # title -> theme map has no time dimension, so no extra LLM calls here.
+    steps = (
+        all_months
+        if len(all_months) <= VOC_STEPS
+        else [
+            all_months[round(i / (VOC_STEPS - 1) * (len(all_months) - 1))]
+            for i in range(VOC_STEPS)
+        ]
+    )
+    steps = sorted(dict.fromkeys(steps))
 
     themes = []
     for theme, grp in cmp_.groupby("theme"):
@@ -435,6 +530,10 @@ def voc_themes(raw: dict) -> dict:
             "lots": len(lots),
             "qc_fails": qc_fails,
             "trend": [int(trend.get(m, 0)) for m in all_months],
+            # cumulative complaints known by the end of each timeline stop
+            "by_step": [
+                int(sum(c for mm, c in trend.items() if mm <= s)) for s in steps
+            ],
             "dev_type": dev_type,
             "dev_requests": int(dev_counts.get(dev_type, 0)) if dev_type else 0,
             "recent": [
@@ -449,4 +548,16 @@ def voc_themes(raw: dict) -> dict:
             ],
         })
     themes.sort(key=lambda t: -t["count"])
-    return {"llm_model": model, "months": all_months, "themes": themes}
+
+    # rank of each theme at every stop (1 = most complaints so far)
+    for i in range(len(steps)):
+        order = sorted(themes, key=lambda t: -t["by_step"][i])
+        for rank, t in enumerate(order, 1):
+            t.setdefault("rank_by_step", []).append(rank if t["by_step"][i] > 0 else None)
+
+    return {
+        "llm_model": model,
+        "months": all_months,
+        "steps": steps,
+        "themes": themes,
+    }

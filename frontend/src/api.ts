@@ -555,6 +555,11 @@ export type BacktestResult = {
   peers_churned: number;
   baseline_churn: number | null;
   lift: number | null;
+  flagged_gap_min: number | null;
+  flagged_gap_max: number | null;
+  matched_n: number | null;
+  matched_churn: number | null;
+  matched_lift: number | null;
   customers: BacktestRow[];
 };
 
@@ -577,6 +582,11 @@ export type OfferReco = {
   own_decided: number;
   own_accepted: number;
   own_accept_rate: number | null;
+  signal: {
+    overall_accept_rate: number;
+    best_z: number;
+    is_significant: boolean;
+  } | null;
   recommendations: {
     offer_type: string;
     band: string;
@@ -642,6 +652,8 @@ export type VocTheme = {
   lots: number;
   qc_fails: number;
   trend: number[];
+  by_step: number[];
+  rank_by_step: (number | null)[];
   dev_type: string | null;
   dev_requests: number;
   recent: {
@@ -653,7 +665,12 @@ export type VocTheme = {
   }[];
 };
 
-export type VocResult = { llm_model: string | null; months: string[]; themes: VocTheme[] };
+export type VocResult = {
+  llm_model: string | null;
+  months: string[];
+  steps: string[];
+  themes: VocTheme[];
+};
 
 export function fetchVoc() {
   return get<VocResult>("/explore/voc");

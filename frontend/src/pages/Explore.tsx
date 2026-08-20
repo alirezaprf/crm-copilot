@@ -708,6 +708,11 @@ function OfferRecoPanel({ id }: { id: string }) {
           {reco.own_accept_rate != null && ` · نرخ قبول خود مشتری: ${pct(reco.own_accept_rate)}`}
         </span>
       </div>
+      {reco.signal && !reco.signal.is_significant && (
+        <div className="xp-finding">
+          نرخ پذیرش نمونه {pct(reco.signal.overall_accept_rate)} است. این مقایسه اثر علّی تخفیف را نشان نمی‌دهد.
+        </div>
+      )}
       {reco.recommendations.length === 0 ? (
         <p className="xp-empty">آفر تصمیم‌خورده کافی در گروه مشابه نیست (حداقل ۸ نمونه در هر ترکیب).</p>
       ) : (
@@ -717,7 +722,11 @@ function OfferRecoPanel({ id }: { id: string }) {
               <div className="xp-reco-head">
                 <b>{r.offer_type}</b>
                 <span>{r.band}</span>
-                {i === 0 && <Badge tone="ok">بهترین شانس</Badge>}
+                {i === 0 && (
+                  <Badge tone={reco.signal?.is_significant ? "ok" : "neutral"}>
+                    {reco.signal?.is_significant ? "بهترین شانس" : "بیشترین نرخ (در حد نوسان)"}
+                  </Badge>
+                )}
                 {r.over_margin && <Badge tone="risk">بیش از حاشیه سود!</Badge>}
               </div>
               <div className="xp-reco-bar" dir="ltr" aria-hidden="true">
@@ -899,7 +908,8 @@ function MetricsPanel({ m, monthly }: { m: ExploreMetrics; monthly: MonthlyPoint
         )}
       </div>
       <p className="xp-note">
-        امتیازهای RFM پنجک نسبی بین همه مشتریان‌اند. CLV تاریخی است، نه پیش‌بینی. هزینه: واقعی و در نبود آن برآورد ماهانه.
+        امتیازهای RFM پنجک نسبی بین همه مشتریان‌اند. CLV تاریخی است، نه پیش‌بینی. هزینه: واقعی و در نبود
+        آن برآورد ماهانه. <b>توجه:</b> تاریخ مرجع {m.reference_date} است. داده‌ها ساختگی هستند.
       </p>
     </section>
   );
