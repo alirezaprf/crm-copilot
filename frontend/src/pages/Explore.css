@@ -1,0 +1,638 @@
+/* Data explorer — dense, drillable, RTL-first. */
+
+.xp-page {
+  padding: 1.4rem 1.6rem 4rem;
+  max-width: 92rem;
+}
+
+/* ── header ───────────────────────────────────────────────────────── */
+
+.xp-head {
+  margin-block-end: 1.1rem;
+}
+
+.xp-head h1 {
+  font-size: 1.35rem;
+  font-weight: 700;
+  margin: 0 0 0.3rem;
+  letter-spacing: -0.01em;
+}
+
+.xp-head p {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--ink-dim);
+}
+
+.xp-back {
+  display: inline-block;
+  font-size: 0.72rem;
+  color: var(--ink-dim);
+  text-decoration: none;
+  margin-block-end: 0.5rem;
+}
+
+.xp-back:hover {
+  color: var(--accent);
+}
+
+.xp-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.1rem;
+  font-size: 0.72rem;
+  color: var(--ink-dim);
+}
+
+.xp-meta b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ── toolbar ──────────────────────────────────────────────────────── */
+
+.xp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.8rem;
+  margin-block-end: 0.8rem;
+}
+
+.xp-search {
+  flex: 1;
+  max-width: 28rem;
+  font-family: inherit;
+  font-size: 0.78rem;
+  padding: 0.45rem 0.6rem;
+  background: var(--surface);
+  border: 1px solid var(--line-hi);
+  border-radius: 5px;
+  color: var(--ink);
+}
+
+.xp-search:focus {
+  outline: 2px solid var(--accent-glow);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+
+.xp-filter {
+  font-family: inherit;
+  font-size: 0.74rem;
+  padding: 0.4rem 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--line-hi);
+  border-radius: 5px;
+  color: var(--ink);
+}
+
+.xp-toolbar-count {
+  font-size: 0.72rem;
+  color: var(--ink-dim);
+}
+
+.xp-sort-dir {
+  font-size: 0.55rem;
+  margin-inline-start: 0.2rem;
+}
+
+/* index: scrollable body with sticky header */
+.xp-index-wrap {
+  max-height: 72vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.xp-index thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  z-index: 1;
+}
+
+/* ── tiles ────────────────────────────────────────────────────────── */
+
+.xp-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.5rem;
+  margin-block-end: 1.4rem;
+}
+
+.xp-tile {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.6rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  border-inline-start: 3px solid var(--line-hi);
+}
+
+.xp-tile.ok    { border-inline-start-color: var(--success); }
+.xp-tile.warn  { border-inline-start-color: var(--warn); }
+.xp-tile.risk  { border-inline-start-color: var(--risk); }
+
+.xp-tile-label {
+  font-size: 0.63rem;
+  color: var(--ink-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.xp-tile-value {
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.xp-tile-sub {
+  font-size: 0.65rem;
+  color: var(--ink-faint);
+}
+
+/* ── marketing metrics panel ──────────────────────────────────────── */
+
+.xp-metrics {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.9rem 1rem 0.7rem;
+  margin-block-end: 1.1rem;
+}
+
+.xp-metrics-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-block-end: 0.8rem;
+}
+
+.xp-metrics-head h2 {
+  font-size: 0.95rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.xp-metrics-head .xp-badge {
+  font-size: 0.7rem;
+  padding: 0.15rem 0.5rem;
+}
+
+.xp-metrics-ref {
+  margin-inline-start: auto;
+  font-size: 0.64rem;
+  color: var(--ink-faint);
+}
+
+.xp-rfm {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.5rem;
+  margin-block-end: 0.8rem;
+}
+
+.xp-rfm-card {
+  background: var(--surface-hi);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.6rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.xp-rfm-k {
+  font-size: 0.64rem;
+  color: var(--ink-dim);
+  font-weight: 600;
+}
+
+.xp-rfm-v {
+  font-size: 0.7rem;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.xp-dots {
+  display: inline-flex;
+  gap: 0.22rem;
+}
+
+.xp-dots i {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: var(--surface-raised);
+  border: 1px solid var(--line-hi);
+}
+
+.xp-dots i.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.xp-mgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 0.5rem;
+}
+
+.xp-mgroup {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.55rem 0.7rem;
+}
+
+.xp-mgroup h3 {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--ink-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 0 0 0.4rem;
+}
+
+.xp-mrow {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+  font-size: 0.7rem;
+  padding: 0.18rem 0;
+  border-block-end: 1px dotted var(--line);
+}
+
+.xp-mrow:last-child {
+  border-block-end: none;
+}
+
+.xp-mrow-label {
+  color: var(--ink-dim);
+}
+
+.xp-mrow-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── sections ─────────────────────────────────────────────────────── */
+
+.xp-section {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  margin-block-end: 0.55rem;
+  overflow: hidden;
+}
+
+.xp-section.open {
+  border-color: var(--line-hi);
+}
+
+.xp-section-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.6rem 0.8rem;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--ink);
+  text-align: start;
+}
+
+.xp-section-head:hover {
+  background: var(--surface-hi);
+}
+
+.xp-section-head h2 {
+  font-size: 0.85rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.xp-section-sub {
+  font-size: 0.66rem;
+  color: var(--ink-faint);
+}
+
+.xp-section-count {
+  margin-inline-start: auto;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--ink-dim);
+  background: var(--surface-raised);
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+.xp-section-body {
+  padding: 0.2rem 0.8rem 0.8rem;
+  border-block-start: 1px solid var(--line);
+}
+
+/* ── tables ───────────────────────────────────────────────────────── */
+
+.xp-table-wrap {
+  overflow-x: auto;
+}
+
+.xp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.72rem;
+}
+
+.xp-table th {
+  text-align: start;
+  font-weight: 600;
+  font-size: 0.63rem;
+  color: var(--ink-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.45rem 0.5rem;
+  border-block-end: 1px solid var(--line-hi);
+  white-space: nowrap;
+}
+
+.xp-table th.num,
+.xp-table td.num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.xp-table th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.xp-table th.sortable:hover {
+  color: var(--ink);
+}
+
+.xp-table th.active {
+  color: var(--accent);
+}
+
+.xp-table td {
+  padding: 0.4rem 0.5rem;
+  border-block-end: 1px solid var(--line);
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.xp-table td.wide {
+  white-space: normal;
+  min-width: 12rem;
+  max-width: 24rem;
+}
+
+.xp-table tr.clickable {
+  cursor: pointer;
+}
+
+.xp-table tbody tr.clickable:hover td {
+  background: var(--surface-hi);
+}
+
+.xp-table tr.open td {
+  background: var(--surface-hi);
+}
+
+.xp-table a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.xp-table a:hover {
+  text-decoration: underline;
+}
+
+.xp-index tbody tr:hover td {
+  background: var(--surface-hi);
+}
+
+.xp-index tbody tr {
+  cursor: pointer;
+}
+
+.xp-index td {
+  padding-block: 0.45rem;
+}
+
+.xp-th-caret,
+.xp-td-caret {
+  width: 1.6rem;
+  padding-inline: 0.3rem !important;
+}
+
+.xp-td-caret button {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--ink-faint);
+  display: flex;
+}
+
+.xp-td-caret button:hover {
+  color: var(--accent);
+}
+
+.xp-caret {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  transition: transform 0.12s ease;
+  transform: rotate(90deg);
+}
+
+[dir="ltr"] .xp-caret {
+  transform: rotate(-90deg);
+}
+
+.xp-caret.open,
+[dir="ltr"] .xp-caret.open {
+  transform: rotate(0deg);
+}
+
+.xp-more {
+  margin-block-start: 0.5rem;
+  font-family: inherit;
+  font-size: 0.7rem;
+  color: var(--accent);
+  background: none;
+  border: 1px dashed var(--line-hi);
+  border-radius: 5px;
+  padding: 0.35rem 0.7rem;
+  cursor: pointer;
+}
+
+.xp-more:hover {
+  background: var(--accent-dim);
+}
+
+/* ── detail panel ─────────────────────────────────────────────────── */
+
+.xp-detail-row td {
+  padding: 0 !important;
+  white-space: normal;
+}
+
+.xp-detail {
+  padding: 0.7rem 0.9rem 0.9rem;
+  background: var(--surface-hi);
+  border-inline-start: 3px solid var(--accent);
+}
+
+.xp-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.2rem;
+  font-size: 0.7rem;
+  color: var(--ink-dim);
+  margin-block-end: 0.7rem;
+}
+
+.xp-kpis b {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.xp-sub {
+  margin-block: 0.8rem;
+  padding: 0.6rem 0.7rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.xp-sub h4,
+.xp-fields h4 {
+  font-size: 0.68rem;
+  font-weight: 700;
+  margin: 0 0 0.45rem;
+  color: var(--ink-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.xp-text {
+  font-size: 0.75rem;
+  line-height: 1.7;
+  margin: 0 0 0.6rem;
+  max-width: 62ch;
+}
+
+.xp-resolution {
+  color: var(--ink-dim);
+}
+
+.xp-note {
+  font-size: 0.68rem;
+  color: var(--ink-faint);
+  margin: 0.3rem 0;
+}
+
+.xp-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+/* ── raw field dump ───────────────────────────────────────────────── */
+
+.xp-fields {
+  margin-block: 0.7rem;
+}
+
+.xp-fields dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.15rem 1rem;
+  margin: 0;
+}
+
+.xp-fields dl > div {
+  display: flex;
+  gap: 0.5rem;
+  font-size: 0.68rem;
+  padding: 0.15rem 0;
+  border-block-end: 1px dotted var(--line);
+}
+
+.xp-fields dt {
+  color: var(--ink-faint);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.63rem;
+  flex: none;
+  min-width: 9rem;
+}
+
+.xp-fields dd {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* ── badges ───────────────────────────────────────────────────────── */
+
+.xp-badge {
+  display: inline-block;
+  font-size: 0.62rem;
+  font-weight: 600;
+  padding: 0.05rem 0.35rem;
+  border-radius: 3px;
+  margin-inline-end: 0.25rem;
+  white-space: nowrap;
+}
+
+.xp-badge.ok   { background: var(--success-dim); color: var(--success); }
+.xp-badge.warn { background: var(--warn-dim);    color: var(--warn); }
+.xp-badge.risk { background: var(--risk-dim);    color: var(--risk); }
+
+.xp-empty {
+  font-size: 0.72rem;
+  color: var(--ink-faint);
+  padding: 0.6rem 0;
+  margin: 0;
+}
+
+.mono {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.95em;
+}
+
+/* ── mobile ───────────────────────────────────────────────────────── */
+
+@media (max-width: 48rem) {
+  .xp-page {
+    padding: 1rem 0.8rem 5rem;
+  }
+
+  .xp-tiles {
+    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  }
+
+  .xp-fields dl {
+    grid-template-columns: 1fr;
+  }
+
+  .xp-section-sub {
+    display: none;
+  }
+}

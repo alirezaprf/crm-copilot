@@ -50,6 +50,15 @@ function IconCopilot() {
   );
 }
 
+function IconExplore() {
+  return (
+    <svg className="nav-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="2" y="2.5" width="12" height="11" rx="1.5" stroke="currentColor" strokeWidth="1.25"/>
+      <path d="M2 6h12M6.5 6v7.5" stroke="currentColor" strokeWidth="1.25"/>
+    </svg>
+  );
+}
+
 /** Desktop: full label + date input + reset button */
 function AsOfPickerFull() {
   const { asOf, setAsOf } = useAsOf();
@@ -150,6 +159,10 @@ export function AppShell() {
           <NavLink to="/copilot">
             <IconCopilot />
             {L.copilot}
+          </NavLink>
+          <NavLink to="/explore">
+            <IconExplore />
+            {L.explore}
           </NavLink>
         </div>
         {/* mini picker: only visible on mobile via CSS */}

@@ -19,6 +19,8 @@ from engine import (
     product_drilldown,
 )
 import copilot as copilot_module
+import explore
+import metrics as metrics_module
 
 app = FastAPI(title="Demo CRM metrics")
 app.add_middleware(
@@ -47,6 +49,7 @@ def _warm_cache():
     try:
         e = get_engine()
         e.snapshot()  # warms _cache[default_as_of]
+        explore_customers()  # warms explorer index + marketing metrics
     except Exception:
         pass  # missing demo.xlsx at dev time — health endpoint will report it
 
@@ -163,6 +166,43 @@ def product_detail(product_id: str, as_of: date | None = Query(None)):
         "product": json_records(row)[0],
         **extra,
     }
+
+
+# --- data explorer -----------------------------------------------------------
+# Raw per-customer view of every ERD entity. Separate from the metrics path:
+# no scorecards, no as-of gating. See backend/explore.py.
+
+_explore_index: list[dict] | None = None
+_explore_metrics: dict | None = None
+
+
+def _get_metrics() -> dict:
+    global _explore_metrics
+    if _explore_metrics is None:
+        _explore_metrics = metrics_module.customer_metrics(get_engine().raw)
+    return _explore_metrics
+
+
+@app.get("/explore/customers")
+def explore_customers():
+    global _explore_index
+    if _explore_index is None:
+        m = _get_metrics()
+        rows = explore.customer_index(get_engine().raw)
+        for r in rows:
+            mm = m.get(r["customer_id"])
+            r["rfm_segment"] = mm["rfm"]["segment"] if mm else None
+        _explore_index = rows
+    return {"customers": _explore_index}
+
+
+@app.get("/explore/customers/{customer_id}")
+def explore_customer(customer_id: str):
+    bundle = explore.customer_bundle(get_engine().raw, customer_id)
+    if not bundle:
+        raise HTTPException(404, f"customer {customer_id} not found")
+    bundle["metrics"] = _get_metrics().get(str(customer_id))
+    return bundle
 
 
 class ChatRequest(BaseModel):

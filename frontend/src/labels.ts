@@ -64,6 +64,7 @@ export const L = {
   noOpen: "ندارد",
   costMissing: "هزینه ناقص",
   copilot: "کوپایلت",
+  explore: "کاوش داده",
   copilotPlaceholder: "سوالت را بنویس…",
   copilotSend: "ارسال",
   copilotThinking: "در حال پردازش…",

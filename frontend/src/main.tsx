@@ -12,6 +12,7 @@ import { ProductsPage } from "./pages/Products";
 import { ProductDetailPage } from "./pages/ProductDetail";
 import { CopilotPage } from "./pages/Copilot";
 import { LotsPage } from "./pages/Lots";
+import { ExplorePage, ExploreCustomerPage } from "./pages/Explore";
 import { AsOfProvider } from "./AsOfContext";
 
 createRoot(document.getElementById("root")!).render(
@@ -27,6 +28,8 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/products/:id" element={<ProductDetailPage />} />
           <Route path="/lots" element={<LotsPage />} />
           <Route path="/copilot" element={<CopilotPage />} />
+          <Route path="/explore" element={<ExplorePage />} />
+          <Route path="/explore/:id" element={<ExploreCustomerPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

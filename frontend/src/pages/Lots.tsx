@@ -79,7 +79,6 @@ export function LotsPage() {
   const [data, setData] = useState<{ lots: LotRadarRow[] } | null>(null);
   const [err, setErr] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  const nav = useNavigate();
   const { asOf } = useAsOf();
 
   useEffect(() => {

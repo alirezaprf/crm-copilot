@@ -255,3 +255,247 @@ export function fetchProduct(id: string) {
     lots: { lot_id: string; kg: number; last_sale_date: string | null }[];
   }>(`/products/${encodeURIComponent(id)}`);
 }
+
+/* ── data explorer (raw ERD view, /explore) ───────────────────────── */
+
+export type Rec = Record<string, unknown>;
+
+export type ExploreIndexRow = {
+  customer_id: string;
+  segment: string | null;
+  status: string | null;
+  location_id: string | null;
+  sales_rep_id: string | null;
+  credit_limit: number | null;
+  payment_terms_days: number | null;
+  relationship_start: string | null;
+  sales_lines: number;
+  revenue: number;
+  kg: number;
+  first_sale: string | null;
+  last_sale: string | null;
+  invoices: number;
+  collections: number;
+  complaints: number;
+  crm: number;
+  offers: number;
+  dev_requests: number;
+  sow_months: number;
+  signals: number;
+  rfm_segment: string | null;
+};
+
+export type ExploreLine = {
+  sales_line_id: string;
+  product_id: string | null;
+  lot_id: string | null;
+  hembaft_lot_key: string | null;
+  quality_class_id: string | null;
+  payment_type: string | null;
+  sales_date: string | null;
+  quantity: number;
+  unit_price: number | null;
+  total_amount: number | null;
+  unit_cost: number | null;
+  cost_source: "actual" | "estimate" | "none";
+  returned_amount: number;
+  gross_profit: number | null;
+  complaint_ids: string[];
+  quality: Rec | null;
+  cost_record: Rec | null;
+  raw: Rec;
+};
+
+export type ExploreInvoice = {
+  invoice_no: string;
+  invoice_date: string | null;
+  available_at: string | null;
+  line_count: number;
+  quantity: number;
+  total_amount: number;
+  collected_amount: number;
+  outstanding: number;
+  payment_status: "paid" | "partial" | "unpaid";
+  collection_count: number;
+  max_delay_days: number | null;
+  bounced: boolean;
+  due_date: string | null;
+  complaint_ids: string[];
+  lines: ExploreLine[];
+  collections: Rec[];
+  raw: Rec;
+};
+
+export type ExploreComplaintLink = {
+  sales_line_id: string;
+  invoice_no: string | null;
+  lot_id: string | null;
+  hembaft_lot_key: string | null;
+  product_id: string | null;
+  purchase_date: string | null;
+  quantity: number | null;
+  return_qty: number | null;
+  complaint_result: string | null;
+  quality: Rec | null;
+  line_found: boolean;
+  raw: Rec;
+};
+
+export type ExploreComplaint = {
+  complaint_id: string;
+  product_id: string | null;
+  product_family: string | null;
+  title: string | null;
+  text: string | null;
+  severity: string | null;
+  status: string | null;
+  created_at: string | null;
+  resolved_at: string | null;
+  resolution_text: string | null;
+  hembaft_reference: string | null;
+  link_count: number;
+  qc_fail_count: number;
+  links: ExploreComplaintLink[];
+  raw: Rec;
+};
+
+export type ExploreCrm = {
+  interaction_id: string;
+  version_count: number;
+  latest_version: number | null;
+  event_time: string | null;
+  interaction_type: string | null;
+  summary_text: string | null;
+  next_action: string | null;
+  record_status: string | null;
+  product_id: string | null;
+  sales_rep_id: string | null;
+  versions: Rec[];
+};
+
+export type ExploreLot = {
+  lot_id: string;
+  line_count: number;
+  quantity: number;
+  products: string[];
+  qc_records: number;
+  qc_fail: number;
+  complaint_ids: string[];
+  lines: string[];
+};
+
+export type ExploreTotals = {
+  invoices: number;
+  sales_lines: number;
+  revenue: number;
+  quantity: number;
+  collected: number;
+  outstanding: number;
+  invoices_paid: number;
+  invoices_partial: number;
+  invoices_unpaid: number;
+  bounced_invoices: number;
+  gross_profit_known: number;
+  revenue_with_cost: number;
+  lines_cost_actual: number;
+  lines_cost_estimate: number;
+  lines_cost_missing: number;
+  lines_with_qc: number;
+  qc_fail: number;
+  complaints: number;
+  complaints_open: number;
+  crm: number;
+  offers: number;
+  dev_requests: number;
+  lots: number;
+  sow_months: number;
+  signals: number;
+  first_sale: string | null;
+  last_sale: string | null;
+};
+
+
+export type ExploreMetrics = {
+  reference_date: string;
+  rfm: {
+    recency_days: number | null;
+    frequency: number | null;
+    monetary: number | null;
+    r_score: number | null;
+    f_score: number | null;
+    m_score: number | null;
+    segment: string | null;
+  };
+  value: {
+    revenue: number | null;
+    kg: number | null;
+    clv_historic: number | null;
+    margin_pct: number | null;
+    aov: number | null;
+    monthly_revenue: number | null;
+    revenue_rank_pct: number | null;
+    profit_rank_pct: number | null;
+  };
+  behavior: {
+    first_sale: string | null;
+    last_sale: string | null;
+    tenure_days: number | null;
+    active_months: number | null;
+    avg_interval_days: number | null;
+    lines_per_invoice: number | null;
+    product_count: number | null;
+    family_count: number | null;
+  };
+  payment: {
+    avg_delay_days: number | null;
+    on_time_pct: number | null;
+    bounced_count: number | null;
+    collected_pct: number | null;
+    outstanding: number | null;
+  };
+  quality: {
+    complaint_count: number | null;
+    open_complaints: number | null;
+    complaints_per_100_inv: number | null;
+    qc_fail_rate: number | null;
+    return_rate: number | null;
+    returned_amount: number | null;
+  };
+  engagement: {
+    crm_count: number | null;
+    last_crm: string | null;
+    offer_count: number | null;
+    offer_accept_rate: number | null;
+    dev_count: number | null;
+    dev_approved: number | null;
+  };
+  market: {
+    sow_avg_pct: number | null;
+    sow_last_pct: number | null;
+    main_competitor: string | null;
+  };
+};
+
+export type ExploreBundle = {
+  customer: Rec;
+  totals: ExploreTotals;
+  invoices: ExploreInvoice[];
+  complaints: ExploreComplaint[];
+  crm: ExploreCrm[];
+  offers: Rec[];
+  dev_requests: Rec[];
+  lots: ExploreLot[];
+  share_of_wallet: Rec[];
+  market_signals: Rec[];
+  hembaft_lot: Rec[];
+  products: Record<string, Rec>;
+  metrics: ExploreMetrics | null;
+};
+
+export function fetchExploreIndex() {
+  return get<{ customers: ExploreIndexRow[] }>("/explore/customers");
+}
+
+export function fetchExploreCustomer(id: string) {
+  return get<ExploreBundle>(`/explore/customers/${encodeURIComponent(id)}`);
+}
