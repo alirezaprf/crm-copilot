@@ -225,6 +225,16 @@ def explore_backtest(month: str):
     return insights_module.backtest(get_engine().raw, _get_segments(), month)
 
 
+@app.get("/explore/customers/{customer_id}/offer-reco")
+def explore_offer_reco(customer_id: str):
+    raw = get_engine().raw
+    if not (raw["customers"]["Customer_ID"].astype(str) == str(customer_id)).any():
+        raise HTTPException(404, f"customer {customer_id} not found")
+    m = _get_metrics().get(str(customer_id))
+    margin = m["value"]["margin_pct"] if m else None
+    return insights_module.offer_reco(raw, customer_id, margin)
+
+
 @app.get("/explore/customers/{customer_id}")
 def explore_customer(customer_id: str, as_of: date | None = Query(None)):
     iso = None if as_of is None else as_of.isoformat()

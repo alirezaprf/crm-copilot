@@ -565,3 +565,30 @@ export function fetchBacktestOverview() {
 export function fetchBacktest(month: string) {
   return get<BacktestResult>(`/explore/backtest/${encodeURIComponent(month)}`);
 }
+
+export type OfferReco = {
+  customer_id: string;
+  segment: string | null;
+  revenue_quartile: number | null;
+  peer_count: number;
+  pool_offers: number;
+  margin_pct: number | null;
+  own_offers: number;
+  own_decided: number;
+  own_accepted: number;
+  own_accept_rate: number | null;
+  recommendations: {
+    offer_type: string;
+    band: string;
+    win_rate: number;
+    n: number;
+    accepted: number;
+    avg_discount: number | null;
+    evidence_offers: string[];
+    over_margin: boolean;
+  }[];
+};
+
+export function fetchOfferReco(id: string) {
+  return get<OfferReco>(`/explore/customers/${encodeURIComponent(id)}/offer-reco`);
+}

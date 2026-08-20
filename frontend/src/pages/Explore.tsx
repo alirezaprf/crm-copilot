@@ -10,6 +10,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   fetchExploreCustomer,
   fetchExploreIndex,
+  fetchOfferReco,
   type ExploreBundle,
   type ExploreComplaint,
   type ExploreCrm,
@@ -19,6 +20,7 @@ import {
   type ExploreLot,
   type ExploreMetrics,
   type MonthlyPoint,
+  type OfferReco,
   type Rec,
   type TimelineMonth,
 } from "../api";
@@ -684,6 +686,63 @@ function ChainFlow({ c }: { c: ExploreComplaint }) {
   );
 }
 
+/* ── offer recommender ────────────────────────────────────────────── */
+
+function OfferRecoPanel({ id }: { id: string }) {
+  const [reco, setReco] = useState<OfferReco | null>(null);
+  useEffect(() => {
+    setReco(null);
+    fetchOfferReco(id).then(setReco).catch(() => setReco(null));
+  }, [id]);
+
+  if (!reco) return null;
+  return (
+    <section className="xp-metrics" aria-label="پیشنهادساز">
+      <div className="xp-metrics-head">
+        <h2>💸 پیشنهادساز</h2>
+        <span className="xp-metrics-ref">
+          بر پایه {num(reco.pool_offers)} آفر تصمیم‌خورده از {num(reco.peer_count)} مشتری مشابه
+          (سگمنت {reco.segment ?? "—"}، چارک درآمد {reco.revenue_quartile ?? "—"})
+          {reco.own_accept_rate != null && ` · نرخ قبول خود مشتری: ${pct(reco.own_accept_rate)}`}
+        </span>
+      </div>
+      {reco.recommendations.length === 0 ? (
+        <p className="xp-empty">آفر تصمیم‌خورده کافی در گروه مشابه نیست (حداقل ۸ نمونه در هر ترکیب).</p>
+      ) : (
+        <div className="xp-reco-grid">
+          {reco.recommendations.map((r, i) => (
+            <div key={`${r.offer_type}-${r.band}`} className={`xp-reco${i === 0 ? " best" : ""}`}>
+              <div className="xp-reco-head">
+                <b>{r.offer_type}</b>
+                <span>{r.band}</span>
+                {i === 0 && <Badge tone="ok">بهترین شانس</Badge>}
+                {r.over_margin && <Badge tone="risk">بیش از حاشیه سود!</Badge>}
+              </div>
+              <div className="xp-reco-bar" dir="ltr" aria-hidden="true">
+                <i style={{ width: `${Math.round(r.win_rate * 100)}%` }} />
+              </div>
+              <div className="xp-reco-meta">
+                <span>نرخ قبول <b>{pct(r.win_rate, 0)}</b></span>
+                <span>{num(r.accepted)} قبول از {num(r.n)}</span>
+                <span>تخفیف میانگین قبولی‌ها <b>{r.avg_discount == null ? "—" : pct(r.avg_discount)}</b></span>
+              </div>
+              {r.evidence_offers.length > 0 && (
+                <div className="xp-reco-evidence">
+                  شواهد: {r.evidence_offers.map((o) => <span key={o} className="mono">{o}</span>)}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="xp-note">
+        جست‌وجوی تجربی روی آفرهای تاریخی مشتریان مشابه — مدل پیش‌بینی نیست. حاشیه سود مشتری:{" "}
+        {reco.margin_pct == null ? "نامشخص" : pct(reco.margin_pct)}.
+      </p>
+    </section>
+  );
+}
+
 /* ── marketing metrics panel ──────────────────────────────────────── */
 
 const SEG_TONE: Record<string, string> = {
@@ -1086,6 +1145,8 @@ export function ExploreCustomerPage() {
       />
 
       {data.metrics && <MetricsPanel m={data.metrics} monthly={data.monthly ?? []} />}
+
+      <OfferRecoPanel id={id} />
 
       <Section title="فاکتورها" sub="فاکتور ← خط فروش ← هزینه / QC / شکایت" count={t.invoices} defaultOpen>
         <DrillTable

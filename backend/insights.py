@@ -99,3 +99,95 @@ def backtest(raw: dict, seg_history: dict, month: str) -> dict:
         "lift": None if not precision or not baseline else round(precision / baseline, 1),
         "customers": rows,
     }
+
+
+# --- offer recommender --------------------------------------------------------
+
+DISCOUNT_BANDS = [(0.0, 0.03, "کمتر از ۳٪"), (0.03, 0.06, "۳ تا ۶٪"), (0.06, 1.0, "بیش از ۶٪")]
+MIN_SAMPLE = 8
+ACCEPTED = "قبول"
+DECIDED = {"قبول", "رد", "منقضی‌شده"}
+
+
+def _band(x: float) -> str | None:
+    for lo, hi, label in DISCOUNT_BANDS:
+        if lo <= x < hi:
+            return label
+    return None
+
+
+def offer_reco(raw: dict, customer_id: str, margin_pct: float | None) -> dict:
+    """Empirical offer recommendation: what did customers LIKE this one accept?
+
+    Peers = same Customer_Segment + same revenue quartile. Win rate per
+    offer type x discount band over peers' decided offers. No model — a
+    lookup with receipts.
+    """
+    cid = str(customer_id)
+    cust = raw["customers"]
+    seg_map = dict(zip(cust["Customer_ID"].astype(str), cust["Customer_Segment"].astype(str)))
+    segment = seg_map.get(cid)
+
+    sales = raw["sales"]
+    rev = pd.to_numeric(sales["Total_Amount"], errors="coerce").groupby(
+        sales["Customer_ID"].astype(str)
+    ).sum()
+    quartile = pd.qcut(rev.rank(method="first"), 4, labels=[1, 2, 3, 4])
+    my_q = int(quartile.get(cid)) if cid in quartile.index else None
+
+    peers = {
+        c for c in rev.index
+        if seg_map.get(c) == segment and (my_q is None or int(quartile[c]) == my_q)
+    }
+    peers.discard(cid)
+
+    off = raw["offers"].copy()
+    off["cid"] = off["Customer_ID"].astype(str)
+    off["disc"] = pd.to_numeric(off["Offer_Discount_Pct"], errors="coerce")
+    off["band"] = off["disc"].map(lambda x: None if pd.isna(x) else _band(float(x)))
+    decided = off[off["Result"].astype(str).isin(DECIDED)]
+    pool = decided[decided["cid"].isin(peers)]
+
+    recos = []
+    for (otype, band), grp in pool.groupby(["Offer_Type", "band"]):
+        n = len(grp)
+        if n < MIN_SAMPLE:
+            continue
+        wins = grp[grp["Result"].astype(str) == ACCEPTED]
+        win_rate = len(wins) / n
+        avg_disc = wins["disc"].mean() if not wins.empty else grp["disc"].mean()
+        evidence = wins.sort_values("Offer_Date", ascending=False)["Offer_ID"].astype(str).head(3).tolist()
+        recos.append({
+            "offer_type": str(otype),
+            "band": str(band),
+            "win_rate": round(win_rate, 3),
+            "n": int(n),
+            "accepted": int(len(wins)),
+            "avg_discount": None if pd.isna(avg_disc) else round(float(avg_disc), 4),
+            "evidence_offers": evidence,
+            "over_margin": bool(
+                margin_pct is not None and avg_disc is not None
+                and not pd.isna(avg_disc) and float(avg_disc) > margin_pct
+            ),
+        })
+    recos.sort(key=lambda r: -r["win_rate"])
+
+    own = off[off["cid"] == cid]
+    own_decided = own[own["Result"].astype(str).isin(DECIDED)]
+    own_accepted = own_decided[own_decided["Result"].astype(str) == ACCEPTED]
+
+    return {
+        "customer_id": cid,
+        "segment": segment,
+        "revenue_quartile": my_q,
+        "peer_count": len(peers),
+        "pool_offers": int(len(pool)),
+        "margin_pct": margin_pct,
+        "own_offers": int(len(own)),
+        "own_decided": int(len(own_decided)),
+        "own_accepted": int(len(own_accepted)),
+        "own_accept_rate": (
+            round(len(own_accepted) / len(own_decided), 3) if len(own_decided) else None
+        ),
+        "recommendations": recos[:3],
+    }

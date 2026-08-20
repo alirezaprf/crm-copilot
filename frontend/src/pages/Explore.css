@@ -1013,3 +1013,71 @@
   border-color: var(--accent);
   color: var(--accent);
 }
+
+/* ── offer recommender ────────────────────────────────────────────── */
+
+.xp-reco-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.5rem;
+}
+
+.xp-reco {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.6rem 0.7rem;
+}
+
+.xp-reco.best {
+  border-color: var(--success);
+  background: var(--success-dim);
+}
+
+.xp-reco-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  font-size: 0.74rem;
+  margin-block-end: 0.4rem;
+}
+
+.xp-reco-head span {
+  color: var(--ink-dim);
+}
+
+.xp-reco-bar {
+  height: 0.4rem;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  overflow: hidden;
+  margin-block-end: 0.35rem;
+}
+
+.xp-reco-bar i {
+  display: block;
+  height: 100%;
+  background: var(--success);
+  border-radius: inherit;
+}
+
+.xp-reco-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.9rem;
+  font-size: 0.66rem;
+  color: var(--ink-dim);
+}
+
+.xp-reco-meta b {
+  color: var(--ink);
+}
+
+.xp-reco-evidence {
+  margin-block-start: 0.35rem;
+  font-size: 0.62rem;
+  color: var(--ink-faint);
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
