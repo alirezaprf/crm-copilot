@@ -30,8 +30,22 @@ function WhatIfPanel({ customerId, asOf }: { customerId: string; asOf: string | 
   const [extraDays, setExtraDays] = useState(0);
   const [result, setResult] = useState<WhatIfResult | null>(null);
   const [loading, setLoading] = useState(false);
+  const [discountErr, setDiscountErr] = useState("");
+  const [daysErr, setDaysErr] = useState("");
+
+  function validateDiscount(v: number) {
+    if (v < 0 || v > 100) { setDiscountErr("بین ۰ تا ۱۰۰ باشد"); return false; }
+    setDiscountErr("");
+    return true;
+  }
+  function validateDays(v: number) {
+    if (v < 0 || v > 365) { setDaysErr("بین ۰ تا ۳۶۵ باشد"); return false; }
+    setDaysErr("");
+    return true;
+  }
 
   function run() {
+    if (!validateDiscount(discountPct) || !validateDays(extraDays)) return;
     setLoading(true);
     fetchWhatIf(customerId, discountPct, extraDays, asOf)
       .then(setResult)
@@ -55,9 +69,12 @@ function WhatIfPanel({ customerId, asOf }: { customerId: string; asOf: string | 
             max={100}
             step={0.5}
             value={discountPct}
-            onChange={(e) => setDiscountPct(Number(e.target.value))}
-            style={{ width: "80px", padding: "0.3rem", border: "1px solid var(--line-hi)", borderRadius: "4px", background: "var(--surface-raised)", color: "var(--ink)", fontFamily: "inherit", fontSize: "0.8rem" }}
+            onChange={(e) => { const v = Number(e.target.value); setDiscountPct(v); validateDiscount(v); }}
+            onBlur={(e) => { const v = Math.min(100, Math.max(0, Number(e.target.value))); setDiscountPct(v); validateDiscount(v); }}
+            aria-describedby={discountErr ? "disc-err" : undefined}
+            style={{ width: "80px", padding: "0.3rem", border: `1px solid ${discountErr ? "var(--risk)" : "var(--line-hi)"}`, borderRadius: "4px", background: "var(--surface-raised)", color: "var(--ink)", fontFamily: "inherit", fontSize: "0.8rem" }}
           />
+          {discountErr && <span id="disc-err" style={{ color: "var(--risk)", fontSize: "0.7rem" }}>{discountErr}</span>}
         </label>
         <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.8rem" }}>
           روز اضافه مهلت
@@ -67,14 +84,17 @@ function WhatIfPanel({ customerId, asOf }: { customerId: string; asOf: string | 
             max={365}
             step={10}
             value={extraDays}
-            onChange={(e) => setExtraDays(Number(e.target.value))}
-            style={{ width: "90px", padding: "0.3rem", border: "1px solid var(--line-hi)", borderRadius: "4px", background: "var(--surface-raised)", color: "var(--ink)", fontFamily: "inherit", fontSize: "0.8rem" }}
+            onChange={(e) => { const v = Number(e.target.value); setExtraDays(v); validateDays(v); }}
+            onBlur={(e) => { const v = Math.min(365, Math.max(0, Number(e.target.value))); setExtraDays(v); validateDays(v); }}
+            aria-describedby={daysErr ? "days-err" : undefined}
+            style={{ width: "90px", padding: "0.3rem", border: `1px solid ${daysErr ? "var(--risk)" : "var(--line-hi)"}`, borderRadius: "4px", background: "var(--surface-raised)", color: "var(--ink)", fontFamily: "inherit", fontSize: "0.8rem" }}
           />
+          {daysErr && <span id="days-err" style={{ color: "var(--risk)", fontSize: "0.7rem" }}>{daysErr}</span>}
         </label>
         <button
           onClick={run}
-          disabled={loading}
-          style={{ padding: "0.35rem 0.9rem", background: "var(--accent, #2563eb)", color: "#fff", border: "none", borderRadius: "4px", cursor: loading ? "wait" : "pointer", fontSize: "0.8rem", fontFamily: "inherit" }}
+          disabled={loading || !!discountErr || !!daysErr}
+          style={{ padding: "0.35rem 0.9rem", background: "var(--accent)", color: "#fff", border: "none", borderRadius: "4px", cursor: loading ? "wait" : "pointer", fontSize: "0.8rem", fontFamily: "inherit", opacity: (loading || !!discountErr || !!daysErr) ? 0.5 : 1 }}
         >
           {loading ? "…" : "محاسبه"}
         </button>

@@ -7,39 +7,44 @@
 }
 
 .copilot-header {
-  padding: 1rem 1.25rem 0.75rem;
+  padding: 0.65rem 1.25rem 0.55rem;
   border-block-end: 1px solid var(--line);
   flex-shrink: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
 }
 
 .copilot-header h1 {
-  font-size: 1.1rem;
+  font-size: 0.95rem;
   font-weight: 700;
   color: var(--ink);
   margin: 0;
 }
 
 .copilot-header p {
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   color: var(--ink-dim);
-  margin: 0.2rem 0 0;
+  margin: 0;
 }
 
 /* Thread */
 .copilot-thread {
   flex: 1;
   overflow-y: auto;
-  padding: 1rem 1.25rem;
+  padding: 0.75rem 1.25rem;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.85rem;
 }
 
 .copilot-empty {
-  margin: auto;
+  margin: 0 auto;
+  margin-block-start: 1.75rem;
   text-align: center;
   color: var(--ink-dim);
   font-size: 0.85rem;
+  max-width: 28rem;
 }
 
 /* Starter prompts */
@@ -47,7 +52,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  margin-block-start: 1rem;
+  margin-block-start: 0.85rem;
 }
 
 .copilot-starter-btn {
@@ -96,8 +101,62 @@
   padding: 0.6rem 0.85rem;
   font-size: 0.88rem;
   line-height: 1.6;
-  white-space: pre-wrap;
   word-break: break-word;
+}
+
+.copilot-bubble.user .bubble-body {
+  white-space: pre-wrap;
+}
+
+/* Markdown typography inside assistant bubbles */
+.copilot-bubble.assistant .bubble-body p { margin: 0 0 0.5em; }
+.copilot-bubble.assistant .bubble-body p:last-child { margin-bottom: 0; }
+.copilot-bubble.assistant .bubble-body h1,
+.copilot-bubble.assistant .bubble-body h2,
+.copilot-bubble.assistant .bubble-body h3 {
+  font-weight: 700;
+  margin: 0.75em 0 0.3em;
+  line-height: 1.3;
+}
+.copilot-bubble.assistant .bubble-body h1 { font-size: 1.1em; }
+.copilot-bubble.assistant .bubble-body h2 { font-size: 1em; }
+.copilot-bubble.assistant .bubble-body h3 { font-size: 0.95em; }
+.copilot-bubble.assistant .bubble-body ul,
+.copilot-bubble.assistant .bubble-body ol {
+  margin: 0.3em 0 0.5em;
+  padding-inline-start: 1.4em;
+}
+.copilot-bubble.assistant .bubble-body li { margin-block: 0.15em; }
+.copilot-bubble.assistant .bubble-body code {
+  background: var(--surface-hi);
+  border-radius: 3px;
+  padding: 0.1em 0.3em;
+  font-size: 0.85em;
+  font-family: monospace;
+}
+.copilot-bubble.assistant .bubble-body pre {
+  background: var(--surface-hi);
+  border-radius: 6px;
+  padding: 0.6em 0.8em;
+  overflow-x: auto;
+  margin: 0.4em 0;
+}
+.copilot-bubble.assistant .bubble-body pre code {
+  background: none;
+  padding: 0;
+}
+.copilot-bubble.assistant .bubble-body strong { font-weight: 700; }
+.copilot-bubble.assistant .bubble-body em { font-style: italic; }
+.copilot-bubble.assistant .bubble-body hr {
+  border: none;
+  border-block-start: 1px solid var(--line);
+  margin: 0.6em 0;
+}
+.copilot-bubble.assistant .bubble-body blockquote {
+  border-inline-start: 3px solid var(--line);
+  margin: 0.4em 0;
+  padding-inline-start: 0.8em;
+  color: var(--ink-muted, #666);
 }
 
 .copilot-bubble.user .bubble-body {

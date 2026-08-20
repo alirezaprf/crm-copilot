@@ -1,30 +1,60 @@
 import { useEffect, useRef, useState } from "react";
+import { marked } from "marked";
 import { Chip } from "../Chip";
 import { type ChatMessage, type ToolTrace, postCopilotChat } from "../api";
 import { L } from "../labels";
 import { useAsOf } from "../AsOfContext";
 import "./Copilot.css";
 
-function parseContent(text: string): React.ReactNode[] {
-  const CHIP_RE = /\[(CUST-[A-Za-z0-9-]+|LOT-[A-Za-z0-9-]+|CMPL-[A-Za-z0-9-]+)\]/g;
+const CHIP_RE = /\[(CUST-[A-Za-z0-9-]+|LOT-[A-Za-z0-9-]+|CMPL-[A-Za-z0-9-]+)\]/g;
+
+function HtmlWithChips({ html }: { html: string }) {
+  // Split on chip tokens and render chips inline inside a wrapper
+  const parts = html.split(CHIP_RE);
+  // parts alternates: [htmlOrText, chipId, htmlOrText, chipId, ...]
   const nodes: React.ReactNode[] = [];
-  let last = 0;
-  let match: RegExpExecArray | null;
-  while ((match = CHIP_RE.exec(text)) !== null) {
-    if (match.index > last) {
-      nodes.push(text.slice(last, match.index));
+  for (let i = 0; i < parts.length; i++) {
+    if (i % 2 === 0) {
+      if (parts[i]) {
+        nodes.push(
+          <span
+            key={i}
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: trusted marked output
+            dangerouslySetInnerHTML={{ __html: parts[i] }}
+          />
+        );
+      }
+    } else {
+      const id = parts[i];
+      const kind = id.startsWith("CUST-")
+        ? "customer_id"
+        : id.startsWith("LOT-")
+          ? "lot_id"
+          : "complaint_id";
+      nodes.push(<Chip key={i} kind={kind} id={id} />);
     }
-    const id = match[1];
-    const kind = id.startsWith("CUST-")
-      ? "customer_id"
-      : id.startsWith("LOT-")
-        ? "lot_id"
-        : "complaint_id";
-    nodes.push(<Chip key={`${kind}-${match.index}`} kind={kind} id={id} />);
-    last = match.index + match[0].length;
   }
-  if (last < text.length) nodes.push(text.slice(last));
-  return nodes;
+  return <>{nodes}</>;
+}
+
+function MarkdownContent({ text }: { text: string }) {
+  // Escape chip tokens from markdown processing by temporarily replacing brackets
+  const PLACEHOLDER = "\x00CHIP\x00";
+  const chips: string[] = [];
+  const escaped = text.replace(CHIP_RE, (_, id) => {
+    chips.push(id);
+    return `${PLACEHOLDER}${chips.length - 1}${PLACEHOLDER}`;
+  });
+
+  const html = marked.parse(escaped, { async: false }) as string;
+
+  // Restore chip tokens
+  const restored = html.replace(
+    new RegExp(`${PLACEHOLDER}(\\d+)${PLACEHOLDER}`, "g"),
+    (_, idx) => `[${chips[Number(idx)]}]`
+  );
+
+  return <HtmlWithChips html={restored} />;
 }
 
 function ToolTraceAccordion({ traces }: { traces: ToolTrace[] }) {
@@ -159,7 +189,13 @@ export function CopilotPage() {
             <span className="bubble-role">
               {msg.role === "user" ? "شما" : "کوپایلت"}
             </span>
-            <div className="bubble-body">{parseContent(msg.content)}</div>
+            <div className="bubble-body">
+              {msg.role === "assistant" ? (
+                <MarkdownContent text={msg.content} />
+              ) : (
+                msg.content
+              )}
+            </div>
             {msg.role === "assistant" && msg.traces && (
               <ToolTraceAccordion traces={msg.traces} />
             )}

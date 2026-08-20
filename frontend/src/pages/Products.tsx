@@ -28,7 +28,7 @@ export function ProductsPage() {
     };
   }, [asOf]);
 
-  if (err) return <p className="err">{L.loadError}</p>;
+  if (err) return <p className="err">⚠ {L.loadError}</p>;
   if (!rows) return <p className="muted" style={{ padding: "2rem 0", textAlign: "center" }}>در حال بارگذاری…</p>;
 
   const filtered = rows.filter((r) => {
@@ -56,9 +56,9 @@ export function ProductsPage() {
               <tr>
                 <th>Product_ID</th>
                 <th>نام</th>
-                <th>{L.kg}</th>
+                <th data-hide="mobile">{L.kg}</th>
                 <th>{L.margin}</th>
-                <th>{L.complaintRate}</th>
+                <th data-hide="mobile">{L.complaintRate}</th>
               </tr>
             </thead>
             <tbody>
@@ -77,9 +77,9 @@ export function ProductsPage() {
                 >
                   <td className="mono">{r.product_id}</td>
                   <td>{r.product_name ?? "—"}</td>
-                  <td className="num">{num(r.kg)}</td>
+                  <td className="num" data-hide="mobile">{num(r.kg)}</td>
                   <td className="num">{pctFrac(r.margin_pct)}</td>
-                  <td className="num">{pctFrac(r.complaint_rate)}</td>
+                  <td className="num" data-hide="mobile">{pctFrac(r.complaint_rate)}</td>
                 </tr>
               ))}
             </tbody>

@@ -363,7 +363,65 @@ td.ok   { color: var(--success); }
 
 .err {
   color: var(--risk);
-  padding: 0.5rem 0;
+  padding: 0.75rem 1rem;
+  background: var(--risk-dim);
+  border: 1px solid color-mix(in srgb, var(--risk) 30%, transparent);
+  border-radius: 8px;
+  font-size: 0.875rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+/* retry button inside error states */
+.err-retry {
+  margin-inline-start: auto;
+  flex-shrink: 0;
+  background: none;
+  border: 1px solid var(--risk);
+  color: var(--risk);
+  border-radius: 6px;
+  padding: 0.25rem 0.65rem;
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.err-retry:hover { background: var(--risk-dim); }
+
+.loading-row {
+  color: var(--ink-dim);
+  padding: 2rem 0;
+  text-align: center;
+  font-size: 0.875rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+/* three-dot spinner reused for loading states */
+.loading-dots {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+}
+
+.loading-dots span {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ink-dim);
+  animation: blink-global 1.2s infinite;
+}
+
+.loading-dots span:nth-child(2) { animation-delay: 0.2s; }
+.loading-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes blink-global {
+  0%, 80%, 100% { opacity: 0.3; }
+  40%           { opacity: 1;   }
 }
 
 .muted {
@@ -528,6 +586,22 @@ td.ok   { color: var(--success); }
   * { transition: none !important; animation: none !important; }
 }
 
+/* ─── As-of picker visibility ────────────────────────────────────── */
+/* Desktop: show full, hide mini */
+.nav-asof-mobile  { display: none; }
+.nav-asof-desktop { display: block; }
+
+@media (max-width: 720px) {
+  .nav-asof-desktop { display: none; }
+  .nav-asof-mobile  { display: flex; }
+}
+
+/* ─── Mobile column visibility ───────────────────────────────────── */
+/* Mark table th/td with data-hide="mobile" to drop on small screens */
+@media (max-width: 720px) {
+  [data-hide="mobile"] { display: none; }
+}
+
 /* ─── Responsive ─────────────────────────────────────────────────── */
 @media (max-width: 1000px) {
   .kpi-row {
@@ -547,23 +621,33 @@ td.ok   { color: var(--success); }
   }
 
   .nav {
-    flex-direction: row;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
     align-items: center;
     height: auto;
-    position: static;
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 50;
     border-inline-end: 0;
     border-block-end: 1px solid var(--line);
     padding: 0;
     gap: 0;
+    background: var(--surface);
   }
 
+  /* accent stripe as thin top border on mobile */
   .nav::before {
-    display: none;
+    display: block;
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--accent) 0%, transparent 100%);
+    border-radius: 0;
   }
 
   .nav-top {
-    padding: 0.6rem 0.9rem;
+    padding: 0.55rem 0.75rem;
     flex-shrink: 0;
   }
 
@@ -571,14 +655,35 @@ td.ok   { color: var(--success); }
     display: none;
   }
 
+  .nav-brand {
+    font-size: 0.9rem;
+  }
+
   .nav-links {
     flex-direction: row;
-    padding: 0.35rem 0.6rem;
-    gap: 0.1rem;
+    padding: 0.3rem 0.4rem;
+    gap: 0;
+    overflow-x: auto;
+    /* one row of icon+label, no wrapping */
+    flex-wrap: nowrap;
+  }
+
+  /* tighter touch targets on mobile nav */
+  .nav-links a {
+    padding: 0.35rem 0.55rem;
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+
+  /* mobile as-of slot — grid area on the right */
+  .nav-asof-mobile {
+    display: flex;
+    align-items: center;
+    padding: 0 0.5rem;
   }
 
   .main {
-    padding: 1.1rem 0.9rem 2.5rem;
+    padding: 0.85rem 0.75rem 2.5rem;
   }
 
   .kpi-row {
@@ -587,5 +692,14 @@ td.ok   { color: var(--success); }
 
   .split {
     grid-template-columns: 1fr;
+  }
+
+  /* tighten page header on mobile */
+  .page-header {
+    margin-block-end: 0.85rem;
+  }
+
+  .page-header h1 {
+    font-size: 1.1rem;
   }
 }

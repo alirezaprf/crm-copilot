@@ -71,13 +71,13 @@ export function CustomersPage() {
             <thead>
               <tr>
                 <th>{L.customerId}</th>
-                <th>{L.segment}</th>
+                <th data-hide="mobile">{L.segment}</th>
                 <th>{L.status}</th>
-                <th>{L.kg}</th>
+                <th data-hide="mobile">{L.kg}</th>
                 <th>{L.kgDrop}</th>
-                <th>{L.margin}</th>
-                <th>{L.sow}</th>
-                <th>{L.lastInvoice}</th>
+                <th data-hide="mobile">{L.margin}</th>
+                <th data-hide="mobile">{L.sow}</th>
+                <th data-hide="mobile">{L.lastInvoice}</th>
               </tr>
             </thead>
             <tbody>
@@ -95,13 +95,13 @@ export function CustomersPage() {
                   }}
                 >
                   <td className="mono">{r.customer_id}</td>
-                  <td>{r.segment}</td>
+                  <td data-hide="mobile">{r.segment}</td>
                   <td>{r.status}</td>
-                  <td className="num">{num(r.kg_trail12)}</td>
+                  <td className="num" data-hide="mobile">{num(r.kg_trail12)}</td>
                   <td className="num">{pctFrac(r.kg_drop_pct)}</td>
-                  <td className="num">{pctFrac(r.margin_pct_trail12)}</td>
-                  <td className="num">{pctPts(r.sow_pct)}</td>
-                  <td className="mono">{dateShort(r.last_invoice_date)}</td>
+                  <td className="num" data-hide="mobile">{pctFrac(r.margin_pct_trail12)}</td>
+                  <td className="num" data-hide="mobile">{pctPts(r.sow_pct)}</td>
+                  <td className="mono" data-hide="mobile">{dateShort(r.last_invoice_date)}</td>
                 </tr>
               ))}
             </tbody>

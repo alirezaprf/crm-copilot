@@ -5,13 +5,9 @@ import { L } from "../labels";
 import { num, pctFrac, pctPts } from "../format";
 import { useAsOf } from "../AsOfContext";
 
-function Table({
-  rows,
-  cols,
-}: {
-  rows: HomeRow[];
-  cols: { key: keyof HomeRow; label: string; render: (r: HomeRow) => string; tone?: (r: HomeRow) => string }[];
-}) {
+type Col = { key: keyof HomeRow; label: string; render: (r: HomeRow) => string; tone?: (r: HomeRow) => string; hideMobile?: true };
+
+function Table({ rows, cols }: { rows: HomeRow[]; cols: Col[] }) {
   const nav = useNavigate();
   if (rows.length === 0) {
     return <p className="empty">ردیفی در این فهرست نیست</p>;
@@ -22,7 +18,7 @@ function Table({
         <thead>
           <tr>
             {cols.map((c) => (
-              <th key={c.label}>{c.label}</th>
+              <th key={c.label} data-hide={c.hideMobile ? "mobile" : undefined}>{c.label}</th>
             ))}
           </tr>
         </thead>
@@ -44,6 +40,7 @@ function Table({
               {cols.map((c) => (
                 <td
                   key={c.label}
+                  data-hide={c.hideMobile ? "mobile" : undefined}
                   className={[
                     c.key === "customer_id" ? "mono" : undefined,
                     c.tone ? c.tone(r) : undefined,
@@ -149,7 +146,7 @@ export function HomePage() {
           rows={data.at_risk ?? []}
           cols={[
             { key: "customer_id", label: L.customerId, render: (r) => r.customer_id },
-            { key: "segment", label: L.segment, render: (r) => r.segment ?? "—" },
+            { key: "segment", label: L.segment, render: (r) => r.segment ?? "—", hideMobile: true },
             {
               key: "kg_drop_pct",
               label: L.kgDrop,
@@ -165,16 +162,14 @@ export function HomePage() {
               key: "complaint_count_last3",
               label: L.complaints,
               render: (r) => num(r.complaint_count_last3),
-              tone: (r) =>
-                (r.complaint_count_last3 ?? 0) > 2 ? "warn" : "",
+              tone: (r) => (r.complaint_count_last3 ?? 0) > 2 ? "warn" : "",
+              hideMobile: true,
             },
             {
               key: "at_risk_score",
               label: L.risk,
-              render: (r) =>
-                r.at_risk_score == null ? "—" : r.at_risk_score.toFixed(2),
-              tone: (r) =>
-                r.at_risk_score != null && r.at_risk_score > 0.7 ? "risk" : "",
+              render: (r) => r.at_risk_score == null ? "—" : r.at_risk_score.toFixed(2),
+              tone: (r) => r.at_risk_score != null && r.at_risk_score > 0.7 ? "risk" : "",
             },
           ]}
         />
@@ -186,8 +181,8 @@ export function HomePage() {
           rows={data.unprofitable_whales ?? []}
           cols={[
             { key: "customer_id", label: L.customerId, render: (r) => r.customer_id },
-            { key: "segment", label: L.segment, render: (r) => r.segment ?? "—" },
-            { key: "revenue_trail12", label: L.revenue, render: (r) => num(r.revenue_trail12) },
+            { key: "segment", label: L.segment, render: (r) => r.segment ?? "—", hideMobile: true },
+            { key: "revenue_trail12", label: L.revenue, render: (r) => num(r.revenue_trail12), hideMobile: true },
             {
               key: "margin_pct_trail12",
               label: L.margin,
@@ -204,6 +199,7 @@ export function HomePage() {
               label: L.trend,
               render: (r) => pctFrac(r.kg_drop_pct),
               tone: (r) => (r.kg_drop_pct != null && r.kg_drop_pct > 0 ? "warn" : ""),
+              hideMobile: true,
             },
           ]}
         />
@@ -215,13 +211,14 @@ export function HomePage() {
           rows={data.low_sow ?? []}
           cols={[
             { key: "customer_id", label: L.customerId, render: (r) => r.customer_id },
-            { key: "segment", label: L.segment, render: (r) => r.segment ?? "—" },
+            { key: "segment", label: L.segment, render: (r) => r.segment ?? "—", hideMobile: true },
             { key: "sow_pct", label: L.sow, render: (r) => pctPts(r.sow_pct) },
             { key: "main_competitor", label: L.competitor, render: (r) => r.main_competitor ?? "—" },
             {
               key: "estimated_total_purchase",
               label: L.wallet,
               render: (r) => num(r.estimated_total_purchase),
+              hideMobile: true,
             },
           ]}
         />

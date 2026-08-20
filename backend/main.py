@@ -41,6 +41,16 @@ def get_engine() -> Engine:
     return eng
 
 
+@app.on_event("startup")
+def _warm_cache():
+    """Pre-compute the default snapshot so the first user request is instant."""
+    try:
+        e = get_engine()
+        e.snapshot()  # warms _cache[default_as_of]
+    except Exception:
+        pass  # missing demo.xlsx at dev time — health endpoint will report it
+
+
 def _as_of(as_of: date | None):
     return None if as_of is None else as_of.isoformat()
 

@@ -50,18 +50,19 @@ function IconCopilot() {
   );
 }
 
-function AsOfPicker() {
+/** Desktop: full label + date input + reset button */
+function AsOfPickerFull() {
   const { asOf, setAsOf } = useAsOf();
   return (
     <div style={{ padding: "0.75rem 0.8rem", borderTop: "1px solid var(--line)" }}>
       <label
-        htmlFor="as-of-picker"
+        htmlFor="as-of-picker-full"
         style={{ fontSize: "0.6rem", color: "var(--ink-dim)", display: "block", marginBlockEnd: "0.3rem", textTransform: "uppercase", letterSpacing: "0.08em" }}
       >
         ماشین زمان
       </label>
       <input
-        id="as-of-picker"
+        id="as-of-picker-full"
         type="date"
         value={asOf ?? ""}
         onChange={(e) => setAsOf(e.target.value || null)}
@@ -96,6 +97,31 @@ function AsOfPicker() {
   );
 }
 
+/** Mobile: compact date-only input shown in nav bar's trailing slot */
+function AsOfPickerMini() {
+  const { asOf, setAsOf } = useAsOf();
+  return (
+    <div className="nav-asof-mobile">
+      <input
+        aria-label="ماشین زمان"
+        type="date"
+        value={asOf ?? ""}
+        onChange={(e) => setAsOf(e.target.value || null)}
+        style={{
+          fontSize: "0.68rem",
+          padding: "0.2rem 0.35rem",
+          background: "var(--surface-raised)",
+          border: "1px solid var(--line-hi)",
+          borderRadius: "4px",
+          color: "var(--ink)",
+          fontFamily: "inherit",
+          maxWidth: "7.5rem",
+        }}
+      />
+    </div>
+  );
+}
+
 export function AppShell() {
   return (
     <div className="shell">
@@ -126,8 +152,11 @@ export function AppShell() {
             {L.copilot}
           </NavLink>
         </div>
-        <div style={{ marginBlockStart: "auto" }}>
-          <AsOfPicker />
+        {/* mini picker: only visible on mobile via CSS */}
+        <AsOfPickerMini />
+        {/* full picker: hidden on mobile via CSS */}
+        <div className="nav-asof-desktop" style={{ marginBlockStart: "auto" }}>
+          <AsOfPickerFull />
         </div>
       </nav>
       <main className="main" id="main-content">
