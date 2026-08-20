@@ -204,15 +204,23 @@ function Section({
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  const empty = count === 0;
+  const isOpen = open && !empty;
   return (
-    <section className={`xp-section${open ? " open" : ""}`}>
-      <button type="button" className="xp-section-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <Caret open={open} />
+    <section className={`xp-section${isOpen ? " open" : ""}${empty ? " empty" : ""}`}>
+      <button
+        type="button"
+        className="xp-section-head"
+        onClick={() => setOpen(!open)}
+        aria-expanded={isOpen}
+        disabled={empty}
+      >
+        <Caret open={isOpen} />
         <h2>{title}</h2>
         {sub && <span className="xp-section-sub">{sub}</span>}
-        <span className="xp-section-count">{num(count)}</span>
+        <span className="xp-section-count">{empty ? "موردی نیست" : num(count)}</span>
       </button>
-      {open && <div className="xp-section-body">{children}</div>}
+      {isOpen && <div className="xp-section-body">{children}</div>}
     </section>
   );
 }

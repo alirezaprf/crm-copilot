@@ -663,6 +663,32 @@
   background: var(--surface-hi);
 }
 
+.xp-section.empty {
+  background: none;
+  border-style: dashed;
+  opacity: 0.6;
+}
+
+.xp-section-head:disabled {
+  cursor: default;
+  color: var(--ink-faint);
+}
+
+.xp-section-head:disabled:hover {
+  background: none;
+}
+
+.xp-section-head:disabled .xp-caret {
+  visibility: hidden;
+}
+
+.xp-section.empty .xp-section-count {
+  background: none;
+  color: var(--ink-faint);
+  font-weight: 500;
+  padding-inline: 0;
+}
+
 .xp-section-head h2 {
   font-size: 0.85rem;
   font-weight: 700;
