@@ -296,6 +296,9 @@ export function ExplorePage() {
       <header className="xp-head">
         <h1>کاوش داده</h1>
         <p>نمای خام هر ۱۶ شیت بر اساس ERD. یک مشتری را انتخاب کنید.</p>
+        <nav className="xp-tools">
+          <Link to="/explore/backtest">🔮 بک‌تست هشدار ریزش</Link>
+        </nav>
       </header>
 
       <div className="xp-toolbar">

@@ -988,3 +988,28 @@
     display: none;
   }
 }
+
+/* ── insight tool links on the index header ───────────────────────── */
+
+.xp-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block-start: 0.6rem;
+}
+
+.xp-tools a {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--surface);
+  border: 1px solid var(--line-hi);
+  border-radius: 5px;
+  padding: 0.3rem 0.65rem;
+}
+
+.xp-tools a:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}

@@ -528,3 +528,40 @@ export function fetchExploreCustomer(id: string, asOf?: string | null) {
     `/explore/customers/${encodeURIComponent(id)}${asOf ? `?as_of=${encodeURIComponent(asOf)}` : ""}`,
   );
 }
+
+/* ── insight features ─────────────────────────────────────────────── */
+
+export type BacktestOverview = {
+  horizon_months: number;
+  months: { month: string; flagged: number }[];
+};
+
+export type BacktestRow = {
+  customer_id: string;
+  churned: boolean;
+  revenue: number;
+  last_invoice_month: string | null;
+  returned_month: string | null;
+};
+
+export type BacktestResult = {
+  month: string;
+  horizon_months: number;
+  truncated: boolean;
+  flagged: number;
+  churned: number;
+  precision: number | null;
+  peers_active: number;
+  peers_churned: number;
+  baseline_churn: number | null;
+  lift: number | null;
+  customers: BacktestRow[];
+};
+
+export function fetchBacktestOverview() {
+  return get<BacktestOverview>("/explore/backtest");
+}
+
+export function fetchBacktest(month: string) {
+  return get<BacktestResult>(`/explore/backtest/${encodeURIComponent(month)}`);
+}

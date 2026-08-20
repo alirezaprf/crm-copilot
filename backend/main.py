@@ -20,6 +20,7 @@ from engine import (
 )
 import copilot as copilot_module
 import explore
+import insights as insights_module
 import metrics as metrics_module
 
 app = FastAPI(title="Demo CRM metrics")
@@ -210,6 +211,18 @@ def explore_customers():
             r["rfm_segment"] = mm["rfm"]["segment"] if mm else None
         _explore_index = rows
     return {"customers": _explore_index}
+
+
+@app.get("/explore/backtest")
+def explore_backtest_overview():
+    return insights_module.backtest_overview(get_engine().raw, _get_segments())
+
+
+@app.get("/explore/backtest/{month}")
+def explore_backtest(month: str):
+    if not (len(month) == 7 and month[4] == "-"):
+        raise HTTPException(400, "month must be YYYY-MM")
+    return insights_module.backtest(get_engine().raw, _get_segments(), month)
 
 
 @app.get("/explore/customers/{customer_id}")
