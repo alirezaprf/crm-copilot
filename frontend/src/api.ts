@@ -486,6 +486,14 @@ export type ExploreMetrics = {
   };
 };
 
+/** A plant- or market-side event: something that happened to us, not to them.
+ *  Shape varies by `kind`; the timeline maps each kind to its own row. */
+export type ContextEvent = Rec & {
+  kind: "qc_fail" | "peer_complaint" | "complaint_spike" | "market" | "cost_jump";
+  lane: "plant" | "market";
+  date: string;
+};
+
 export type ExploreBundle = {
   customer: Rec;
   totals: ExploreTotals;
@@ -505,6 +513,7 @@ export type ExploreBundle = {
   monthly: MonthlyPoint[];
   segments: SegmentPoint[];
   event_dates: string[];
+  context: ContextEvent[];
 };
 
 export type TimelineMonth = {
@@ -519,8 +528,17 @@ export type MonthlyPoint = { month: string; revenue: number; kg: number };
 
 export type SegmentPoint = { month: string; segment: string };
 
-export function fetchExploreIndex() {
-  return get<{ customers: ExploreIndexRow[] }>("/explore/customers");
+export type ExploreIndex = {
+  customers: ExploreIndexRow[];
+  as_of: string | null;
+  /** the whole data history cut into 10 equal-volume slices — scrubber stops */
+  stops: string[];
+};
+
+export function fetchExploreIndex(asOf?: string | null) {
+  return get<ExploreIndex>(
+    `/explore/customers${asOf ? `?as_of=${encodeURIComponent(asOf)}` : ""}`,
+  );
 }
 
 export function fetchExploreCustomer(id: string, asOf?: string | null) {

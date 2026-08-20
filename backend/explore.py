@@ -1,12 +1,17 @@
 """Raw data explorer — per-customer view of every ERD entity.
 
 Deliberately separate from engine.py's metrics path: no scorecards, no rankings,
-no as-of gating, no derived business scores. It reads the workbook frames and
-returns the rows as they are, nested the way METADATA.xlsx says they join:
+no derived business scores. It reads the workbook frames and returns the rows as
+they are, nested the way METADATA.xlsx says they join:
 
     invoice -> sales lines -> (actual cost, lab QC, complaint links)
     complaint -> bridge -> sales line -> lab QC
     crm interaction -> versions
+
+context_events() is the one exception: it looks *outward* from the customer at
+plant- and market-side rows (QC failures, other customers on the same lot,
+plant-wide complaint months, market reports, cost jumps) so the 360 timeline can
+draw them as branch lanes beside the customer's own history.
 
 Column names stay as the workbook has them (post engine.RENAMES) so the UI can
 show real field names.
@@ -16,10 +21,23 @@ from __future__ import annotations
 
 import pandas as pd
 
-from engine import BOUNCED_YES, json_records
+from engine import BOUNCED_YES, MASTER_SHEETS, json_records
 
 # an invoice counts as settled at this fraction of its line total
 PAID_THRESHOLD = 0.999
+
+# --- context lanes (plant / market events around the customer) ---------------
+QC_FAIL = "رد"
+CONTEXT_CAP = 60          # per kind, so a noisy year cannot bury the main lane
+SPIKE_QUANTILE = 0.85     # plant-wide complaint months above this count as spikes
+COST_JUMP = 0.08          # |month-over-month| cost move that is worth a row
+
+
+def _month_end(month: str) -> str | None:
+    """YYYY-MM -> last day of that month, for putting monthly rows on a date axis."""
+    if not month or len(month) < 7 or month[4] != "-":
+        return None
+    return (pd.Timestamp(f"{month}-01") + pd.offsets.MonthEnd(0)).strftime("%Y-%m-%d")
 
 
 def _num(s: pd.Series) -> pd.Series:
@@ -53,8 +71,37 @@ def _avail(df: pd.DataFrame, ts: pd.Timestamp | None) -> pd.DataFrame:
     return df[pd.to_datetime(df["Available_At"], errors="coerce") <= ts]
 
 
+def index_stops(raw: dict, parts: int = 10) -> list[str]:
+    """Split the whole data history into `parts` slices of equal *volume*.
+
+    Returns the end date of each slice, so the last stop is the live view.
+    These are the customer-list scrubber positions. Cutting by calendar time
+    instead would give several identical stops — the workbook has multi-year
+    gaps where nothing became knowable — so every stop here adds ~10% of rows.
+    """
+    known = [
+        pd.to_datetime(df["Available_At"], errors="coerce").dropna()
+        for name, df in raw.items()
+        if name not in MASTER_SHEETS and df is not None and "Available_At" in df.columns
+    ]
+    known = [s for s in known if not s.empty]
+    if not known:
+        return []
+    all_dates = pd.concat(known)
+    stops: list[str] = []
+    for i in range(parts):
+        d = all_dates.quantile((i + 1) / parts).normalize().strftime("%Y-%m-%d")
+        if d not in stops:
+            stops.append(d)
+    return stops
+
+
 def customer_index(raw: dict) -> list[dict]:
-    """One row per customer: master fields + a row count for every ERD entity."""
+    """One row per customer: master fields + a row count for every ERD entity.
+
+    As-of gating happens in the caller: pass engine.apply_as_of() frames to get
+    the list as it was known on a date.
+    """
     cust = raw["customers"].copy()
     sales = raw["sales"]
     amount = _num(sales["Total_Amount"])
@@ -156,6 +203,153 @@ def _timeline(frames: dict[str, tuple[pd.DataFrame, str]]) -> list[dict]:
         for month, count in m.value_counts().items():
             months.setdefault(month, {"month": month})[kind] = int(count)
     return [months[k] for k in sorted(months)]
+
+
+def context_events(raw: dict, customer_id: str, lines: list[dict], ts=None) -> list[dict]:
+    """Plant- and market-side events around this customer.
+
+    These are things that happened to *us* or to the market, not to them: a lot
+    failing QC, another customer complaining about a lot this one also received,
+    a plant-wide complaint spike, a market report with no customer attached, a
+    cost estimate jumping. They are the branch lanes of the 360 timeline.
+
+    Scoped to what this customer actually touches (their lots, their products,
+    their product families) and capped per kind so one noisy year cannot bury
+    the customer's own history.
+    """
+    lots = {str(l["lot_id"]) for l in lines if l["lot_id"] is not None}
+    products = {str(l["product_id"]) for l in lines if l["product_id"] is not None}
+    out: list[dict] = []
+
+    # ── QC failures on lots this customer received ────────────────────
+    lq = _avail(raw["lab_quality"], ts)
+    if not lq.empty and lots:
+        fails = lq[(lq["Lot_ID"].astype(str).isin(lots)) & (lq["Lab_Result"] == QC_FAIL)]
+        # newest first, or the cap would throw away the failures that still matter
+        fails = fails.sort_values("Measured_At", ascending=False)
+        for r in json_records(fails.head(CONTEXT_CAP)):
+            out.append({
+                "kind": "qc_fail",
+                "lane": "plant",
+                "date": _iso(r.get("Measured_At") or r.get("Production_Date")),
+                "lot_id": r.get("Lot_ID"),
+                "product_id": r.get("Product_ID"),
+                "sales_line_id": r.get("Sales_Line_ID"),
+                "production_date": _iso(r.get("Production_Date")),
+                "tensile": r.get("Tensile_Strength_cN_dtex"),
+                "elongation": r.get("Elongation_Pct"),
+                "evenness": r.get("Evenness_CV_Pct"),
+                "sample_count": r.get("Sample_Count"),
+                "record_id": r.get("Quality_Record_ID"),
+            })
+
+    # ── other customers complaining about a lot this one also got ─────
+    bridge = _avail(raw["complaint_bridge"], ts)
+    comp = _avail(raw["complaints"], ts)
+    if not bridge.empty and lots:
+        peers = bridge[
+            (bridge["Lot_ID"].astype(str).isin(lots))
+            & (bridge["Customer_ID"].astype(str) != str(customer_id))
+        ]
+        if not peers.empty:
+            meta = {str(r["Complaint_ID"]): r for r in json_records(comp)} if not comp.empty else {}
+            # one row per (lot, complaint) — the same complaint can span lines
+            seen: set[tuple[str, str]] = set()
+            for r in json_records(peers):
+                key = (str(r["Lot_ID"]), str(r["Complaint_ID"]))
+                if key in seen:
+                    continue
+                seen.add(key)
+                m = meta.get(str(r["Complaint_ID"]), {})
+                out.append({
+                    "kind": "peer_complaint",
+                    "lane": "plant",
+                    "date": _iso(m.get("Created_At") or r.get("Purchase_Date")),
+                    "lot_id": r.get("Lot_ID"),
+                    "product_id": r.get("Product_ID"),
+                    "complaint_id": r.get("Complaint_ID"),
+                    "peer_customer_id": r.get("Customer_ID"),
+                    "title": m.get("Complaint_Title"),
+                    "severity": m.get("Severity"),
+                    "text": m.get("Complaint_Text"),
+                    "return_qty": r.get("Return_Qty"),
+                    "result": r.get("Complaint_Result"),
+                })
+
+    # ── months the whole plant got unusually many complaints ──────────
+    if not comp.empty:
+        by_month = (
+            pd.to_datetime(comp["Created_At"], errors="coerce").dt.strftime("%Y-%m").dropna().value_counts()
+        )
+        if len(by_month) >= 6:
+            spike = by_month.quantile(SPIKE_QUANTILE)
+            median = float(by_month.median())
+            for month, count in by_month.items():
+                if count >= spike and count > median:
+                    out.append({
+                        "kind": "complaint_spike",
+                        "lane": "plant",
+                        "date": _month_end(str(month)),
+                        "month": str(month),
+                        "count": int(count),
+                        "median": median,
+                    })
+
+    # ── market reports with no customer attached, in families we sell them ──
+    ms = _avail(raw["market_signals"], ts)
+    if not ms.empty:
+        families = set()
+        prod = raw["products"]
+        if products and "Product_Family" in prod.columns:
+            hit = prod[prod["Product_ID"].astype(str).isin(products)]
+            families = {str(v) for v in hit["Product_Family"].dropna()}
+        wide = ms[ms["Customer_ID"].isna()]
+        # with no known families there is no basis to narrow, so keep them all
+        if families and "Product_Market" in wide.columns:
+            wide = wide[wide["Product_Market"].astype(str).isin(families | {"ALL_DEMO_FAMILIES"})]
+        wide = wide.sort_values("Report_Date", ascending=False)
+        for r in json_records(wide.head(CONTEXT_CAP)):
+            out.append({
+                "kind": "market",
+                "lane": "market",
+                "date": _iso(r.get("Report_Date")),
+                "week_id": r.get("Week_ID"),
+                "product_market": r.get("Product_Market"),
+                "competitor": r.get("Competitor"),
+                "customer_signal": r.get("Customer_Signal"),
+                "price_index": r.get("Price_Index"),
+                "demand_change": r.get("Demand_Change"),
+                "market_trend": r.get("Market_Trend"),
+                "analysis": r.get("Analysis"),
+            })
+
+    # ── cost estimate jumps on products this customer buys ────────────
+    mc = _avail(raw["monthly_cost"], ts)
+    if not mc.empty and products:
+        hit = mc[mc["Product_ID"].astype(str).isin(products)].copy()
+        if not hit.empty:
+            hit["cost"] = pd.to_numeric(hit["Cost_Per_Unit_Est"], errors="coerce")
+            if "Available_At" in hit.columns:
+                hit = hit.sort_values("Available_At")
+            hit = hit.drop_duplicates(["Product_ID", "Month_Key"], keep="last")
+            hit = hit.sort_values(["Product_ID", "Month_Key"])
+            hit["prev"] = hit.groupby("Product_ID")["cost"].shift()
+            hit["change"] = (hit["cost"] - hit["prev"]) / hit["prev"]
+            jumps = hit[hit["change"].abs() >= COST_JUMP]
+            jumps = jumps.reindex(jumps["change"].abs().sort_values(ascending=False).index)
+            for r in json_records(jumps.head(CONTEXT_CAP)):
+                out.append({
+                    "kind": "cost_jump",
+                    "lane": "market",
+                    "date": _month_end(str(r.get("Month_Key"))),
+                    "month": r.get("Month_Key"),
+                    "product_id": r.get("Product_ID"),
+                    "cost": r.get("cost"),
+                    "prev_cost": r.get("prev"),
+                    "change_pct": r.get("change"),
+                })
+
+    return sorted((e for e in out if e["date"]), key=lambda e: e["date"], reverse=True)
 
 
 def customer_bundle(raw: dict, customer_id: str, as_of: str | None = None) -> dict:
@@ -463,6 +657,7 @@ def customer_bundle(raw: dict, customer_id: str, as_of: str | None = None) -> di
         "customer": json_records(cust)[0],
         "as_of": as_of,
         "timeline": timeline,
+        "context": context_events(raw, customer_id, all_lines, ts),
         "event_dates": sorted(event_dates),
         "monthly": [monthly[k] for k in sorted(monthly)],
         "totals": {

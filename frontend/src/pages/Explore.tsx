@@ -5,12 +5,22 @@
  * it reads /explore/* and shows the workbook rows as they are, nested the way
  * METADATA.xlsx says they join, with everything drillable.
  */
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  forwardRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   fetchExploreCustomer,
   fetchExploreIndex,
   fetchOfferReco,
+  type ContextEvent,
   type ExploreBundle,
   type ExploreComplaint,
   type ExploreCrm,
@@ -24,7 +34,7 @@ import {
   type Rec,
   type TimelineMonth,
 } from "../api";
-import { num } from "../format";
+import { jalali, jalaliMonth, jalaliMonthName, num } from "../format";
 import "./Explore.css";
 
 /* ── primitives ───────────────────────────────────────────────────── */
@@ -37,7 +47,9 @@ function val(v: unknown): string {
     return num(v, 1);
   }
   const s = String(v);
-  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return s.slice(0, 10);
+  // every date the explorer prints is Jalali; ISO stays the storage format
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return jalali(s);
+  if (/^\d{4}-\d{2}$/.test(s)) return jalaliMonth(s); // Month_Key columns
   return s;
 }
 
@@ -232,9 +244,77 @@ type SortKey = keyof Pick<
   "customer_id" | "sales_lines" | "invoices" | "revenue" | "kg" | "complaints" | "crm" | "offers" | "sow_months" | "last_sale"
 >;
 
+/**
+ * Customer-list time machine: the data history cut into 10 equal-volume slices.
+ * Drag (or click a slice) to re-render the list as it was known on that date;
+ * the last slice is the live view.
+ */
+function IndexScrubber({
+  stops,
+  asOf,
+  onChange,
+  loading,
+}: {
+  stops: string[];
+  asOf: string | null;
+  onChange: (v: string | null) => void;
+  loading: boolean;
+}) {
+  if (stops.length === 0) return null;
+  const max = stops.length - 1; // last slice = whole history
+  const found = asOf ? stops.indexOf(asOf) : -1;
+  const value = found >= 0 ? found : max;
+  const pick = (v: number) => onChange(v >= max ? null : stops[v]);
+
+  return (
+    <div className={`xp-scrub${loading ? " loading" : ""}`}>
+      <div className="xp-tm-head">
+        <span className="xp-tm-title">⏱️ ماشین زمان</span>
+        <span className="xp-tm-label mono">{asOf ? `تا ${jalali(asOf)}` : "کل تاریخچه"}</span>
+        <span className="xp-scrub-step">
+          گام {num(value + 1)} از {num(stops.length)}
+        </span>
+        {asOf && (
+          <button type="button" className="xp-tm-reset" onClick={() => onChange(null)}>
+            نمایش همه
+          </button>
+        )}
+      </div>
+      {/* time flows left→right; dates are numeric/LTR content */}
+      <div className="xp-scrub-strip" dir="ltr">
+        <div className="xp-scrub-slices">
+          {stops.map((d, i) => (
+            <button
+              key={d}
+              type="button"
+              className={`xp-scrub-slice${i <= value ? " on" : ""}${i === value ? " now" : ""}`}
+              title={i === max ? "کل تاریخچه" : `تا ${jalali(d)}`}
+              onClick={() => pick(i)}
+            >
+              <span className="mono">{i === max ? "الان" : jalaliMonth(d)}</span>
+            </button>
+          ))}
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={max}
+          value={value}
+          aria-label="ماشین زمان"
+          aria-valuetext={asOf ? jalali(asOf) : "کل تاریخچه"}
+          onChange={(e) => pick(Number(e.target.value))}
+        />
+      </div>
+    </div>
+  );
+}
+
 export function ExplorePage() {
   const nav = useNavigate();
   const [rows, setRows] = useState<ExploreIndexRow[] | null>(null);
+  const [stops, setStops] = useState<string[]>([]);
+  const [asOf, setAsOf] = useState<string | null>(null);
+  const [scrubbing, setScrubbing] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [seg, setSeg] = useState("");
@@ -243,10 +323,22 @@ export function ExplorePage() {
   const [asc, setAsc] = useState(false);
 
   useEffect(() => {
-    fetchExploreIndex()
-      .then((d) => setRows(d.customers))
-      .catch((e) => setErr(String(e)));
-  }, []);
+    setScrubbing(true);
+    // debounce: the range input fires on every step while dragging
+    const t = window.setTimeout(() => {
+      fetchExploreIndex(asOf)
+        .then((d) => {
+          setRows(d.customers);
+          setStops(d.stops);
+          setScrubbing(false);
+        })
+        .catch((e) => {
+          setErr(String(e));
+          setScrubbing(false);
+        });
+    }, 250);
+    return () => window.clearTimeout(t);
+  }, [asOf]);
 
   const segments = useMemo(
     () => [...new Set((rows ?? []).map((r) => r.segment).filter(Boolean))].sort() as string[],
@@ -262,6 +354,9 @@ export function ExplorePage() {
     const needle = q.trim().toLowerCase();
     const filtered = rows.filter(
       (r) =>
+        // scrubbed back in time: a customer with no sales line yet is not a
+        // customer yet, so the list itself shrinks as you rewind
+        (!asOf || r.sales_lines > 0) &&
         (!seg || r.segment === seg) &&
         (!status || r.status === status) &&
         (!needle ||
@@ -275,7 +370,7 @@ export function ExplorePage() {
       if (typeof x === "number" && typeof y === "number") return dir * (y - x);
       return dir * String(y ?? "").localeCompare(String(x ?? ""));
     });
-  }, [rows, q, seg, status, sort, asc]);
+  }, [rows, asOf, q, seg, status, sort, asc]);
 
   function onSort(key: SortKey) {
     if (key === sort) setAsc((a) => !a);
@@ -312,6 +407,8 @@ export function ExplorePage() {
           <Link to="/explore/voc">🗣️ صدای مشتری</Link>
         </nav>
       </header>
+
+      <IndexScrubber stops={stops} asOf={asOf} onChange={setAsOf} loading={scrubbing} />
 
       <div className="xp-toolbar">
         <input
@@ -504,6 +601,7 @@ function TimeMachine({
 
   const atEnd = value >= max;
   const current = atEnd ? "کل تاریخچه" : stops[value];
+  const currentLabel = atEnd ? current : jalali(current);
   const currentMonth = atEnd ? null : current.slice(0, 7);
 
   // cursor position on the month-cell track
@@ -524,7 +622,7 @@ function TimeMachine({
     <div className={`xp-tm${loading ? " loading" : ""}`}>
       <div className="xp-tm-head">
         <span className="xp-tm-title">ماشین زمان</span>
-        <span className="xp-tm-label mono">{asOf ? `تا ${asOf}` : "کل تاریخچه"}</span>
+        <span className="xp-tm-label mono">{asOf ? `تا ${jalali(asOf)}` : "کل تاریخچه"}</span>
         {asOf && (
           <button type="button" className="xp-tm-reset" onClick={() => onChange(null)}>
             نمایش همه
@@ -539,7 +637,7 @@ function TimeMachine({
               const t = eventByMonth.get(m);
               const total = t ? (t.invoices ?? 0) + (t.offers ?? 0) + (t.crm ?? 0) + (t.complaints ?? 0) : 0;
               return (
-                <div key={m} className={`xp-tm-bar${isDim(m) ? " dim" : ""}`} title={`${m} — ${total} رویداد`}>
+                <div key={m} className={`xp-tm-bar${isDim(m) ? " dim" : ""}`} title={`${jalaliMonth(m)} — ${total} رویداد`}>
                   <i
                     style={{ height: total > 0 ? `${Math.max(8, (total / peak) * 100)}%` : "2px" }}
                     className={t?.complaints ? "cmp" : total === 0 ? "empty" : undefined}
@@ -553,7 +651,7 @@ function TimeMachine({
             style={{ insetInlineStart: `${cursorPct}%` }}
             aria-hidden="true"
           >
-            <span className="xp-tm-bubble">{current}</span>
+            <span className="xp-tm-bubble">{currentLabel}</span>
           </div>
         </div>
         {segments.length > 0 && (
@@ -564,7 +662,7 @@ function TimeMachine({
                 <span
                   key={m}
                   className={`xp-tm-seg-cell ${sg ? SEG_CLASS[sg] ?? "" : "none"}${isDim(m) ? " dim" : ""}`}
-                  title={sg ? `${m} — ${sg}` : m}
+                  title={sg ? `${jalaliMonth(m)} — ${sg}` : jalaliMonth(m)}
                 />
               );
             })}
@@ -576,7 +674,7 @@ function TimeMachine({
           max={max}
           value={value}
           aria-label="ماشین زمان"
-          aria-valuetext={current}
+          aria-valuetext={currentLabel}
           onChange={(e) => {
             const v = Number(e.target.value);
             onChange(v >= max ? null : stops[v]);
@@ -584,7 +682,7 @@ function TimeMachine({
         />
         <div className="xp-tm-axis mono">
           {ticks.map((t, i) => (
-            <span key={`${t}-${i}`}>{t}</span>
+            <span key={`${t}-${i}`}>{jalaliMonth(t)}</span>
           ))}
         </div>
       </div>
@@ -596,10 +694,10 @@ function TimeMachine({
               key={c.month}
               type="button"
               className={`xp-tm-event ${SEG_CLASS[c.segment] ?? ""}`}
-              title={`پرش به ${c.month}`}
+              title={`پرش به ${jalaliMonth(c.month)}`}
               onClick={() => onChange(monthEnd(c.month))}
             >
-              <span className="mono">{c.month}</span> {c.segment}
+              <span className="mono">{jalaliMonth(c.month)}</span> {c.segment}
             </button>
           ))}
           <span className="xp-tm-legend">
@@ -611,6 +709,1041 @@ function TimeMachine({
           </span>
         </div>
       )}
+    </div>
+  );
+}
+
+/* ── full history timeline ────────────────────────────────────────── */
+
+type EvKind =
+  | "sale" | "pay" | "bounce" | "complaint" | "resolved" | "offer" | "crm" | "dev" | "signal"
+  | "qc_fail" | "peer_complaint" | "complaint_spike" | "market" | "cost_jump";
+
+type Lane = "plant" | "main" | "market";
+
+const EV_META: Record<EvKind, { icon: string; label: string; lane: Lane }> = {
+  // main lane — this customer
+  sale: { icon: "🧾", label: "فاکتور", lane: "main" },
+  pay: { icon: "💰", label: "وصول", lane: "main" },
+  bounce: { icon: "⛔", label: "چک برگشتی", lane: "main" },
+  complaint: { icon: "⚠️", label: "شکایت", lane: "main" },
+  resolved: { icon: "✅", label: "رفع شکایت", lane: "main" },
+  offer: { icon: "🏷️", label: "آفر", lane: "main" },
+  crm: { icon: "💬", label: "تماس CRM", lane: "main" },
+  dev: { icon: "🔬", label: "درخواست توسعه", lane: "main" },
+  signal: { icon: "📡", label: "سیگنال این مشتری", lane: "main" },
+  // plant lane — what happened in the factory
+  qc_fail: { icon: "🧪", label: "QC مردود", lane: "plant" },
+  peer_complaint: { icon: "👥", label: "شکایت مشتری دیگر", lane: "plant" },
+  complaint_spike: { icon: "📈", label: "موج شکایت کارخانه", lane: "plant" },
+  // market lane — what happened outside
+  market: { icon: "🌍", label: "گزارش بازار", lane: "market" },
+  cost_jump: { icon: "💵", label: "جهش هزینه", lane: "market" },
+};
+
+const EV_ORDER = Object.keys(EV_META) as EvKind[];
+
+const LANE_LABEL: Record<Lane, string> = {
+  plant: "🏭 کارخانه",
+  main: "👤 این مشتری",
+  market: "🌍 بازار",
+};
+
+type Tone = "ok" | "warn" | "risk";
+/** a headline fact, coloured so it reads without being read */
+type Chip = { text: string; tone?: Tone };
+/** a jump to another row of the graph — the edges between events */
+type EvLink = { to: string; label: string };
+type Ev = {
+  /** stable anchor so other rows can point at this one */
+  id: string;
+  date: string;
+  kind: EvKind;
+  head: string;
+  body?: string;
+  chips?: Chip[];
+  /** 0–1 collected share of an invoice — the "how much is left" bar */
+  bar?: number;
+  tag?: string;
+  links?: EvLink[];
+  /** label/value rows revealed when the row is clicked */
+  more?: [string, string][];
+  /** long free text at the bottom of the popover */
+  note?: string;
+};
+
+const money = (v: unknown) => num(Number(v) || 0);
+
+function daysBetween(a: string, b: string): number | null {
+  const x = Date.parse(a);
+  const y = Date.parse(b);
+  if (Number.isNaN(x) || Number.isNaN(y)) return null;
+  return Math.round((y - x) / 86400000);
+}
+
+/** Every dated row in the bundle, flattened into one chronological stream. */
+function buildHistory(d: ExploreBundle): Ev[] {
+  const out: Ev[] = [];
+  const push = (date: unknown, e: Omit<Ev, "date">) => {
+    const iso = date == null ? "" : String(date).slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) out.push({ date: iso, ...e });
+  };
+
+  // which invoice carried a given sales line / lot — lets the plant lane point
+  // back at the paperwork this customer actually holds
+  const invoiceOfLine = new Map<string, string>();
+  const invoicesOfLot = new Map<string, string[]>();
+  for (const i of d.invoices) {
+    for (const l of i.lines) {
+      invoiceOfLine.set(l.sales_line_id, i.invoice_no);
+      if (l.lot_id == null) continue;
+      const k = String(l.lot_id);
+      const seen = invoicesOfLot.get(k) ?? invoicesOfLot.set(k, []).get(k)!;
+      // one lot is routinely split across several invoices — keep them all
+      if (!seen.includes(i.invoice_no)) seen.push(i.invoice_no);
+    }
+  }
+  const invoiceOfComplaint = new Map<string, string>();
+  for (const c of d.complaints) {
+    const no = c.links.find((l) => l.invoice_no != null)?.invoice_no;
+    if (no != null) invoiceOfComplaint.set(c.complaint_id, String(no));
+  }
+
+  // month/product indexes, so a plant- or market-side month can name the exact
+  // rows of this customer's own history that sit inside it
+  const complaintsByMonth = new Map<string, ExploreComplaint[]>();
+  for (const c of d.complaints) {
+    const m = (c.created_at ?? "").slice(0, 7);
+    if (m) (complaintsByMonth.get(m) ?? complaintsByMonth.set(m, []).get(m)!).push(c);
+  }
+  const invoicesByMonth = new Map<string, ExploreInvoice[]>();
+  const productsOfInvoice = new Map<string, Set<string>>();
+  for (const i of d.invoices) {
+    const m = (i.invoice_date ?? "").slice(0, 7);
+    if (m) (invoicesByMonth.get(m) ?? invoicesByMonth.set(m, []).get(m)!).push(i);
+    productsOfInvoice.set(
+      i.invoice_no,
+      new Set(i.lines.map((l) => String(l.product_id)).filter((x) => x !== "null")),
+    );
+  }
+  // same-family complaints in order, so each one knows it is the Nth failure
+  const byFamily = new Map<string, ExploreComplaint[]>();
+  for (const c of d.complaints) {
+    const f = String(c.product_family ?? "");
+    if (!f) continue;
+    (byFamily.get(f) ?? byFamily.set(f, []).get(f)!).push(c);
+  }
+  for (const list of byFamily.values()) {
+    list.sort((a, b) => String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")));
+  }
+
+  const byDate = [...d.invoices]
+    .filter((i) => i.invoice_date)
+    .sort((a, b) => String(a.invoice_date).localeCompare(String(b.invoice_date)));
+
+  for (const i of d.invoices) {
+    // profit is only honest over the lines that actually have a cost
+    const priced = i.lines.filter((l) => l.gross_profit != null);
+    const profit = priced.reduce((a, l) => a + (l.gross_profit ?? 0), 0);
+    const pricedRevenue = priced.reduce((a, l) => a + (l.total_amount ?? 0), 0);
+    const coverage = i.total_amount > 0 ? pricedRevenue / i.total_amount : 0;
+    const margin = pricedRevenue > 0 ? (profit / pricedRevenue) * 100 : null;
+
+    const chips: Chip[] = [];
+    if (coverage > 0) {
+      chips.push({
+        // "~" when some lines have no cost, so the number is never oversold
+        text: `${coverage < 0.999 ? "~" : ""}سود ${money(profit)}${margin != null ? ` · ${margin.toFixed(1)}%` : ""}`,
+        tone: profit >= 0 ? "ok" : "risk",
+      });
+    }
+    if (i.outstanding > 0.5) chips.push({ text: `مانده ${money(i.outstanding)}`, tone: "risk" });
+
+    push(i.invoice_date, {
+      id: `inv:${i.invoice_no}`,
+      kind: "sale",
+      head: `فاکتور ${i.invoice_no} — ${money(i.total_amount)}`,
+      body: `${num(i.line_count)} خط · ${num(i.quantity, 1)} kg`,
+      chips,
+      bar: i.total_amount > 0 ? Math.min(1, i.collected_amount / i.total_amount) : 0,
+      tag: PAY_LABEL[i.payment_status],
+      links: [
+        // two payments on one invoice are often the same amount — date them
+        ...i.collections.map((c) => ({
+          to: `col:${val(c["Collection_ID"])}`,
+          label: `وصول ${money(c["Collected_Amount"])} · ${val(c["Event_Date"])}`,
+        })),
+        ...i.complaint_ids.map((cid) => ({ to: `cmp:${cid}`, label: `شکایت ${cid}` })),
+      ],
+      more: [
+        ["مبلغ فاکتور", money(i.total_amount)],
+        ["وصول‌شده", money(i.collected_amount)],
+        ["مانده", money(i.outstanding)],
+        ["سود ناخالص", coverage > 0 ? money(profit) : "هزینه‌ای ثبت نشده"],
+        ["پوشش هزینه", `${(coverage * 100).toFixed(0)}% از مبلغ فاکتور`],
+        ["مقدار", `${num(i.quantity, 1)} kg`],
+        ["سررسید", val(i.due_date)],
+        ["تعداد وصول", num(i.collection_count)],
+        ["بیشترین تأخیر", i.max_delay_days == null ? "—" : `${num(i.max_delay_days)} روز`],
+        ["چک برگشتی", i.bounced ? "بله" : "خیر"],
+        ["شکایت متصل", i.complaint_ids.length ? i.complaint_ids.join("، ") : "ندارد"],
+      ],
+    });
+
+    // running balance, so each payment says how much is still owed
+    const paid = [...i.collections].sort((a, b) =>
+      String(a["Event_Date"] ?? "").localeCompare(String(b["Event_Date"] ?? "")),
+    );
+    let sofar = 0;
+    for (const c of paid) {
+      const amount = Number(c["Collected_Amount"]) || 0;
+      sofar += amount;
+      const left = i.total_amount - sofar;
+      const bounced = c["Bounced_Check"] === "بله";
+      const delay = Number(c["Delay_Days"]);
+      push(c["Event_Date"] ?? c["Due_Date"], {
+        id: `col:${val(c["Collection_ID"])}`,
+        kind: bounced ? "bounce" : "pay",
+        head: `${bounced ? "چک برگشتی" : "وصول"} ${money(amount)}`,
+        links: [{ to: `inv:${i.invoice_no}`, label: `فاکتور ${i.invoice_no}` }],
+        chips: [
+          left > 0.5
+            ? { text: `مانده ${money(left)}`, tone: "risk" }
+            : { text: "تسویه شد", tone: "ok" },
+        ],
+        bar: i.total_amount > 0 ? Math.min(1, sofar / i.total_amount) : 0,
+        tag: Number.isFinite(delay) && delay > 0 ? `${num(delay)} روز تأخیر` : undefined,
+        more: [
+          ["Collection_ID", val(c["Collection_ID"])],
+          ["مبلغ این وصول", money(amount)],
+          ["مبلغ کل فاکتور", money(i.total_amount)],
+          ["جمع وصول تا اینجا", money(sofar)],
+          ["مانده پس از این وصول", money(Math.max(0, left))],
+          ["سررسید", val(c["Due_Date"])],
+          ["تاریخ وصول", val(c["Event_Date"])],
+          ["تأخیر", Number.isFinite(delay) ? `${num(delay)} روز` : "—"],
+          ["چک برگشتی", bounced ? "بله" : "خیر"],
+        ],
+      });
+    }
+  }
+
+  for (const c of d.complaints) {
+    const chips: Chip[] = [];
+    if (c.qc_fail_count > 0) chips.push({ text: `${num(c.qc_fail_count)} QC مردود`, tone: "risk" });
+
+    // the lab signed this lot off and they complained anyway — a spec problem,
+    // not a lot problem, and nothing else on the page says it
+    const passed = c.links.find((l) => l.quality && l.quality["Lab_Result"] !== "رد");
+    if (c.qc_fail_count === 0 && passed) {
+      chips.push({ text: "آزمایشگاه این لات را قبول کرده بود", tone: "warn" });
+    }
+
+    // how many times this product family has already failed for this customer
+    const fam = String(c.product_family ?? "");
+    const siblings = byFamily.get(fam) ?? [];
+    const pos = siblings.findIndex((x) => x.complaint_id === c.complaint_id);
+    const earlier = pos > 0 ? siblings.slice(0, pos).reverse() : [];
+    if (earlier.length > 0) {
+      chips.push({ text: `${num(pos + 1)}مین شکایت گروه ${fam}`, tone: pos >= 2 ? "risk" : "warn" });
+    }
+
+    if (!c.resolved_at) chips.push({ text: "هنوز باز است", tone: "warn" });
+    push(c.created_at, {
+      id: `cmp:${c.complaint_id}`,
+      kind: "complaint",
+      head: val(c.title),
+      body: `${c.complaint_id} · ${num(c.link_count)} خط متصل`,
+      chips,
+      tag: val(c.severity),
+      links: [
+        ...(invoiceOfComplaint.has(c.complaint_id)
+          ? [{ to: `inv:${invoiceOfComplaint.get(c.complaint_id)}`, label: `فاکتور ${invoiceOfComplaint.get(c.complaint_id)}` }]
+          : []),
+        ...(c.resolved_at ? [{ to: `res:${c.complaint_id}`, label: "رفتن به رفع شکایت" }] : []),
+        ...earlier.map((x) => ({
+          to: `cmp:${x.complaint_id}`,
+          label: `شکایت قبلی همین گروه: ${val(x.title)}`,
+        })),
+      ],
+      note: c.text ? val(c.text) : undefined,
+      more: [
+        ["Complaint_ID", c.complaint_id],
+        ["شدت", val(c.severity)],
+        ["وضعیت", val(c.status)],
+        ["محصول", `${val(c.product_id)} ${val(c.product_family)}`],
+        ["خط فروش متصل", num(c.link_count)],
+        ["QC مردود", num(c.qc_fail_count)],
+        ...(earlier.length > 0
+          ? ([["سابقه این گروه", `${num(pos + 1)} شکایت تا اینجا`]] as [string, string][])
+          : []),
+        ...(passed?.quality
+          ? ([
+              ["نتیجه آزمایشگاه", val(passed.quality["Lab_Result"])],
+              ["لات آزمایش‌شده", val(passed.lot_id)],
+              ["استحکام", val(passed.quality["Tensile_Strength_cN_dtex"])],
+              ["ازدیاد طول", val(passed.quality["Elongation_Pct"])],
+              ["یکنواختی CV", val(passed.quality["Evenness_CV_Pct"])],
+              ["تعداد نمونه", val(passed.quality["Sample_Count"])],
+            ] as [string, string][])
+          : []),
+        ["ثبت", val(c.created_at)],
+        ["رفع", val(c.resolved_at)],
+      ],
+    });
+    if (c.resolved_at && c.created_at) {
+      const days = daysBetween(c.created_at, c.resolved_at);
+      push(c.resolved_at, {
+        id: `res:${c.complaint_id}`,
+        kind: "resolved",
+        head: `رفع شد — ${val(c.title)}`,
+        links: [{ to: `cmp:${c.complaint_id}`, label: `شکایت ${c.complaint_id}` }],
+        chips:
+          days == null ? [] : [{ text: `${num(days)} روز تا رفع`, tone: days <= 14 ? "ok" : "warn" }],
+        note: c.resolution_text ? val(c.resolution_text) : undefined,
+        more: [
+          ["Complaint_ID", c.complaint_id],
+          ["ثبت شکایت", val(c.created_at)],
+          ["رفع شکایت", val(c.resolved_at)],
+          ["طول رسیدگی", days == null ? "—" : `${num(days)} روز`],
+          ["شدت", val(c.severity)],
+        ],
+      });
+    }
+  }
+
+  for (const o of d.offers) {
+    const disc = Number(o["Offer_Discount_Pct"]);
+    const result = o["Result"] ? String(o["Result"]) : null;
+    push(o["Offer_Date"], {
+      id: `off:${val(o["Offer_ID"])}`,
+      kind: "offer",
+      head: `آفر ${val(o["Offer_ID"])} — ${val(o["Offer_Type"])}`,
+      body: val(o["Offer_Reason"]),
+      chips: Number.isFinite(disc)
+        ? [{ text: `تخفیف ${(disc * 100).toFixed(1)}%`, tone: disc > 0.05 ? "risk" : "warn" }]
+        : [],
+      tag: result ?? "بدون تصمیم",
+      links: firstBuyAfter(byDate, productsOfInvoice, o["Product_ID"], o["Offer_Date"]),
+      more: [
+        ["Offer_ID", val(o["Offer_ID"])],
+        ["محصول", val(o["Product_ID"])],
+        ["قیمت پایه", money(o["Base_Price_per_unit"])],
+        ["قیمت پیشنهادی", money(o["Offered_Price_per_unit"])],
+        ["تخفیف", Number.isFinite(disc) ? `${(disc * 100).toFixed(1)}%` : "—"],
+        ["نوع", val(o["Offer_Type"])],
+        ["دلیل", val(o["Offer_Reason"])],
+        ["نتیجه", result ? val(result) : "هنوز تصمیمی ثبت نشده"],
+        ["تاریخ تصمیم", val(o["Decision_At"])],
+      ],
+    });
+  }
+
+  for (const r of d.crm) {
+    push(r.event_time, {
+      id: `crm:${r.interaction_id}`,
+      kind: "crm",
+      head: val(r.interaction_type),
+      body: val(r.summary_text),
+      chips: r.next_action ? [{ text: `اقدام بعدی: ${val(r.next_action)}`, tone: "warn" }] : [],
+      note: r.summary_text ? val(r.summary_text) : undefined,
+      more: [
+        ["Interaction_ID", r.interaction_id],
+        ["نوع", val(r.interaction_type)],
+        ["فروشنده", val(r.sales_rep_id)],
+        ["محصول", val(r.product_id)],
+        ["اقدام بعدی", val(r.next_action)],
+        ["وضعیت رکورد", val(r.record_status)],
+        ["تعداد نسخه", num(r.version_count)],
+      ],
+    });
+  }
+
+  for (const r of d.dev_requests) {
+    push(r["Created_At"], {
+      id: `dev:${val(r["Request_ID"])}`,
+      kind: "dev",
+      head: `${val(r["Request_Type"])} — ${val(r["Product_ID"])}`,
+      body: val(r["Requirement_Text"]),
+      tag: val(r["Status"]),
+      note: r["Requirement_Text"] ? val(r["Requirement_Text"]) : undefined,
+      more: [
+        ["Request_ID", val(r["Request_ID"])],
+        ["نوع", val(r["Request_Type"])],
+        ["محصول", val(r["Product_ID"])],
+        ["وضعیت", val(r["Status"])],
+        ["واحد", val(r["Owner_Unit"])],
+        ["تاریخ تصمیم", val(r["Decision_At"])],
+      ],
+    });
+  }
+
+  for (const r of d.market_signals) {
+    push(r["Report_Date"], {
+      id: `sig:${val(r["Week_ID"])}`,
+      kind: "signal",
+      head: `${val(r["Customer_Signal"])} · رقیب ${val(r["Competitor"])}`,
+      body: val(r["Market_Trend"]),
+      chips: r["Demand_Change"] ? [{ text: val(r["Demand_Change"]), tone: "warn" }] : [],
+      note: r["Analysis"] ? val(r["Analysis"]) : undefined,
+      more: [
+        ["Week_ID", val(r["Week_ID"])],
+        ["رقیب", val(r["Competitor"])],
+        ["سیگنال مشتری", val(r["Customer_Signal"])],
+        ["شاخص قیمت", val(r["Price_Index"])],
+        ["تغییر تقاضا", val(r["Demand_Change"])],
+        ["روند بازار", val(r["Market_Trend"])],
+      ],
+    });
+  }
+
+  out.push(
+    ...buildContext(d.context ?? [], {
+      invoiceOfLine,
+      invoicesOfLot,
+      complaintsByMonth,
+      invoicesByMonth,
+      productsOfInvoice,
+    }),
+  );
+  return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+}
+
+/** Offers only carry a product and a date, so the honest link is "the first
+ *  invoice for that product afterwards" — a fact about what happened next, not
+ *  a claim that the offer caused it. Capped at 90 days or it means nothing. */
+const OFFER_WINDOW_DAYS = 90;
+
+function firstBuyAfter(
+  byDate: ExploreInvoice[],
+  productsOfInvoice: Map<string, Set<string>>,
+  productId: unknown,
+  offerDate: unknown,
+): EvLink[] {
+  const pid = String(productId ?? "");
+  const from = String(offerDate ?? "").slice(0, 10);
+  if (!pid || !/^\d{4}-\d{2}-\d{2}$/.test(from)) return [];
+  for (const i of byDate) {
+    const on = String(i.invoice_date).slice(0, 10);
+    if (on < from) continue;
+    const gap = daysBetween(from, on);
+    if (gap == null || gap > OFFER_WINDOW_DAYS) break;
+    if (productsOfInvoice.get(i.invoice_no)?.has(pid)) {
+      const when = gap === 0 ? "همان روز" : `${num(gap)} روز بعد`;
+      return [{ to: `inv:${i.invoice_no}`, label: `خرید این محصول ${when}: ${i.invoice_no}` }];
+    }
+  }
+  return [];
+}
+
+type HistoryIndex = {
+  invoiceOfLine: Map<string, string>;
+  invoicesOfLot: Map<string, string[]>;
+  complaintsByMonth: Map<string, ExploreComplaint[]>;
+  invoicesByMonth: Map<string, ExploreInvoice[]>;
+  productsOfInvoice: Map<string, Set<string>>;
+};
+
+/** The branch lanes: plant and market rows that are not this customer's doing. */
+function buildContext(rows: ContextEvent[], ix: HistoryIndex): Ev[] {
+  const out: Ev[] = [];
+  /** Every invoice this customer holds that carried the lot in question — a lot
+   *  is routinely split across several, and the extra ones are unreachable by
+   *  following any other link on the page. */
+  const ours = (lineId: unknown, lotId: unknown): EvLink[] => {
+    const direct = ix.invoiceOfLine.get(String(lineId ?? ""));
+    const all = ix.invoicesOfLot.get(String(lotId ?? "")) ?? [];
+    const ordered = direct ? [direct, ...all.filter((n) => n !== direct)] : all;
+    return ordered.map((no, i) => ({
+      to: `inv:${no}`,
+      label: i === 0 ? `فاکتور خودِ این مشتری: ${no}` : `همین لات در فاکتور ${no}`,
+    }));
+  };
+  // every lot the factory lane talks about, so QC and peer complaints on the
+  // same lot can point at each other
+  const onLot = new Map<string, EvLink[]>();
+  for (const r of rows) {
+    const lot = String(r["lot_id"] ?? "");
+    if (!lot) continue;
+    const link =
+      r.kind === "qc_fail"
+        ? { to: `qc:${val(r["record_id"])}`, label: `QC مردود همین لات` }
+        : r.kind === "peer_complaint"
+          ? { to: `peer:${val(r["complaint_id"])}:${lot}`, label: `شکایت ${val(r["peer_customer_id"])} روی همین لات` }
+          : null;
+    if (link) (onLot.get(lot) ?? onLot.set(lot, []).get(lot)!).push(link);
+  }
+  /** how far the lot spread through this customer's own paperwork */
+  const spread = (invoices: number, one: string): Chip[] =>
+    invoices > 1
+      ? [{ text: `این لات در ${num(invoices)} فاکتور این مشتری`, tone: "risk" }]
+      : invoices === 1
+        ? [{ text: one, tone: "risk" }]
+        : [];
+
+  /** the other factory rows about this same lot, minus the row asking */
+  const sameLot = (lotId: unknown, selfId: string): EvLink[] =>
+    (onLot.get(String(lotId ?? "")) ?? []).filter((l) => l.to !== selfId);
+
+  for (const r of rows) {
+    if (r.kind === "qc_fail") {
+      out.push({
+        id: `qc:${val(r["record_id"])}`,
+        date: r.date,
+        kind: "qc_fail",
+        head: `لات ${val(r["lot_id"])} در آزمایشگاه رد شد`,
+        body: `محصول ${val(r["product_id"])}`,
+        chips: spread(ours(r["sales_line_id"], r["lot_id"]).length, "این لات به این مشتری هم رفت"),
+        tag: "رد",
+        links: [
+          ...ours(r["sales_line_id"], r["lot_id"]),
+          ...sameLot(r["lot_id"], `qc:${val(r["record_id"])}`),
+        ],
+        more: [
+          ["Lot_ID", val(r["lot_id"])],
+          ["Quality_Record_ID", val(r["record_id"])],
+          ["Sales_Line_ID", val(r["sales_line_id"])],
+          ["محصول", val(r["product_id"])],
+          ["تاریخ تولید", val(r["production_date"])],
+          ["استحکام", val(r["tensile"])],
+          ["ازدیاد طول", val(r["elongation"])],
+          ["یکنواختی CV", val(r["evenness"])],
+          ["تعداد نمونه", val(r["sample_count"])],
+        ],
+      });
+    } else if (r.kind === "peer_complaint") {
+      out.push({
+        id: `peer:${val(r["complaint_id"])}:${val(r["lot_id"])}`,
+        date: r.date,
+        kind: "peer_complaint",
+        head: val(r["title"]),
+        body: `مشتری ${val(r["peer_customer_id"])} · لات ${val(r["lot_id"])}`,
+        chips: spread(ours(null, r["lot_id"]).length, "همان لاتی که این مشتری گرفت"),
+        tag: val(r["severity"]),
+        links: [
+          ...ours(null, r["lot_id"]),
+          ...sameLot(r["lot_id"], `peer:${val(r["complaint_id"])}:${val(r["lot_id"])}`),
+        ],
+        note: r["text"] ? val(r["text"]) : undefined,
+        more: [
+          ["Complaint_ID", val(r["complaint_id"])],
+          ["مشتری شاکی", val(r["peer_customer_id"])],
+          ["Lot_ID", val(r["lot_id"])],
+          ["محصول", val(r["product_id"])],
+          ["شدت", val(r["severity"])],
+          ["مقدار برگشتی", val(r["return_qty"])],
+          ["نتیجه", val(r["result"])],
+        ],
+      });
+    } else if (r.kind === "complaint_spike") {
+      const count = Number(r["count"]) || 0;
+      const median = Number(r["median"]) || 0;
+      const times = median > 0 ? (count / median).toFixed(1) : null;
+      out.push({
+        id: `spike:${String(r["month"])}`,
+        date: r.date,
+        kind: "complaint_spike",
+        head: `${num(count)} شکایت در کل کارخانه`,
+        body: `ماه ${val(r["month"])}`,
+        chips: [
+          { text: times ? `${times}× ماه معمولی` : `میانه ${num(median)}`, tone: "warn" },
+        ],
+        links: (ix.complaintsByMonth.get(String(r["month"])) ?? []).map((c) => ({
+          to: `cmp:${c.complaint_id}`,
+          label: `شکایت این مشتری: ${val(c.title)}`,
+        })),
+        more: [
+          ["ماه", val(r["month"])],
+          ["شکایت این ماه", num(count)],
+          ["میانه ماهانه", num(median)],
+          ["نسبت", times ? `${times}×` : "—"],
+        ],
+      });
+    } else if (r.kind === "market") {
+      out.push({
+        id: `mkt:${val(r["week_id"])}`,
+        date: r.date,
+        kind: "market",
+        head: `${val(r["customer_signal"])} · ${val(r["competitor"])}`,
+        body: `${val(r["product_market"])} · ${val(r["market_trend"])}`,
+        chips: r["demand_change"] ? [{ text: `تقاضا ${val(r["demand_change"])}`, tone: "warn" }] : [],
+        note: r["analysis"] ? val(r["analysis"]) : undefined,
+        more: [
+          ["Week_ID", val(r["week_id"])],
+          ["بازار محصول", val(r["product_market"])],
+          ["رقیب", val(r["competitor"])],
+          ["سیگنال", val(r["customer_signal"])],
+          ["شاخص قیمت", val(r["price_index"])],
+          ["تغییر تقاضا", val(r["demand_change"])],
+          ["روند", val(r["market_trend"])],
+        ],
+      });
+    } else if (r.kind === "cost_jump") {
+      const change = Number(r["change_pct"]) || 0;
+      const up = change > 0;
+      out.push({
+        id: `cost:${val(r["product_id"])}:${String(r["month"])}`,
+        date: r.date,
+        kind: "cost_jump",
+        head: `هزینه ${val(r["product_id"])} ${up ? "بالا رفت" : "پایین آمد"}`,
+        body: `ماه ${val(r["month"])}`,
+        chips: [
+          { text: `${up ? "+" : ""}${(change * 100).toFixed(1)}%`, tone: up ? "risk" : "ok" },
+          { text: `${money(r["prev_cost"])} ← ${money(r["cost"])}`, tone: undefined },
+        ],
+        links: (ix.invoicesByMonth.get(String(r["month"])) ?? [])
+          .filter((i) => ix.productsOfInvoice.get(i.invoice_no)?.has(String(r["product_id"])))
+          .map((i) => ({ to: `inv:${i.invoice_no}`, label: `فاکتور همان ماه: ${i.invoice_no}` })),
+        more: [
+          ["محصول", val(r["product_id"])],
+          ["ماه", val(r["month"])],
+          ["هزینه قبلی", money(r["prev_cost"])],
+          ["هزینه جدید", money(r["cost"])],
+          ["تغییر", `${(change * 100).toFixed(1)}%`],
+        ],
+      });
+    }
+  }
+  return out;
+}
+
+const HT_PAGE = 60;
+
+/** One row of the graph. Lane decides which rail its dot sits on. */
+function EvRow({
+  ev,
+  id,
+  open,
+  flash,
+  onOpen,
+  onJump,
+}: {
+  ev: Ev;
+  id: string;
+  open: boolean;
+  flash: boolean;
+  onOpen: (id: string | null) => void;
+  onJump: (to: string) => void;
+}) {
+  const lane = EV_META[ev.kind].lane;
+  return (
+    <li
+      data-ev={ev.id}
+      className={`xp-ht-item ${ev.kind} lane-${lane}${open ? " open" : ""}${flash ? " flash" : ""}`}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={() => onOpen(open ? null : id)}
+    >
+      {lane !== "main" && <i className={`xp-ht-link is-${lane}`} aria-hidden="true" />}
+      <span className="xp-ht-dot" aria-hidden="true">{EV_META[ev.kind].icon}</span>
+      <span className="xp-ht-date mono">{jalali(ev.date)}</span>
+      <span className="xp-ht-text">
+        <b>{ev.head}</b>
+        {(ev.body || ev.chips?.length || ev.links?.length) && (
+          <span className="xp-ht-sub">
+            {ev.body}
+            {ev.chips?.map((c, ci) => (
+              <b key={ci} className={`xp-ht-chip${c.tone ? ` ${c.tone}` : ""}`}>{c.text}</b>
+            ))}
+            {ev.links?.slice(0, 2).map((l) => (
+              <button
+                key={l.to}
+                type="button"
+                className="xp-ht-jump"
+                title="پرش به این رویداد"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onJump(l.to);
+                }}
+              >
+                ↪ {l.label}
+              </button>
+            ))}
+            {/* a plain span, so the click falls through and opens the panel */}
+            {ev.links && ev.links.length > 2 && (
+              <span className="xp-ht-jump is-more">+{num(ev.links.length - 2)} مورد دیگر</span>
+            )}
+          </span>
+        )}
+        {ev.bar != null && (
+          <span className="xp-ht-bar" title={`${(ev.bar * 100).toFixed(0)}% وصول شده`} aria-hidden="true">
+            <i style={{ inlineSize: `${ev.bar * 100}%` }} />
+          </span>
+        )}
+      </span>
+      {ev.tag && <span className="xp-ht-tag">{ev.tag}</span>}
+      {ev.more && <span className="xp-ht-info" aria-hidden="true" title="جزئیات بیشتر" />}
+      {open && ev.more && (
+        <div className="xp-ht-pop" onClick={(e) => e.stopPropagation()}>
+          <div className="xp-ht-pop-head">
+            <span>{EV_META[ev.kind].icon} {EV_META[ev.kind].label}</span>
+            <span className="mono">{jalali(ev.date)}</span>
+          </div>
+          <dl className="xp-ht-pop-rows">
+            {ev.more.map(([k, v]) => (
+              <Fragment key={k}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </Fragment>
+            ))}
+          </dl>
+          {ev.links && ev.links.length > 0 && (
+            <div className="xp-ht-pop-links">
+              <b>رویدادهای مرتبط</b>
+              {ev.links.map((l) => (
+                <button key={l.to} type="button" className="xp-ht-jump" onClick={() => onJump(l.to)}>
+                  ↪ {l.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {ev.note && <p className="xp-ht-pop-note">{ev.note}</p>}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** The graph itself: three rails, months as separators, newest first. */
+const EvStream = forwardRef<HTMLOListElement, {
+  events: Ev[];
+  /** Relationship_Start_Date — drawn as the green marker the history grows from */
+  start?: string | null;
+  /** whether `events` is the whole filtered set, or a paged slice of it */
+  complete: boolean;
+  open: string | null;
+  flash: string | null;
+  onOpen: (id: string | null) => void;
+  onJump: (to: string) => void;
+}>(function EvStream({ events, start, complete, open, flash, onOpen, onJump }, ref) {
+  // group consecutive events by Jalali month, since that is what the row shows
+  const groups: { month: string; label: string; items: [Ev, string][] }[] = [];
+  events.forEach((e, i) => {
+    const m = jalaliMonth(e.date);
+    if (groups.length === 0 || groups[groups.length - 1].month !== m) {
+      groups.push({ month: m, label: jalaliMonthName(e.date), items: [] });
+    }
+    groups[groups.length - 1].items.push([e, `${e.id}#${i}`]);
+  });
+
+  // The marker goes between the last event on or after the start date and the
+  // first one before it — by exact date, not by month, because a month often
+  // straddles it. If nothing is older it belongs at the true end of the stream,
+  // which only exists when `complete`; under a paged slice it would be a lie.
+  const from = start ? start.slice(0, 10) : null;
+  let atGroup = -1;
+  let atItem = -1;
+  let older = 0;
+  if (from) {
+    for (let gi = 0; gi < groups.length && atGroup < 0; gi++) {
+      for (let ii = 0; ii < groups[gi].items.length; ii++) {
+        if (groups[gi].items[ii][0].date < from) {
+          atGroup = gi;
+          atItem = ii;
+          break;
+        }
+      }
+    }
+    if (atGroup >= 0) {
+      older = groups.slice(atGroup).reduce((n, g) => n + g.items.length, 0) - atItem;
+    }
+  }
+  const marker = from && (
+    <li className="xp-ht-month is-start">
+      <span className="xp-ht-month-label">
+        <b>🌱 آغاز همکاری</b>
+        <span className="mono">{jalali(from)}</span>
+        {/* the workbook's start date can post-date real activity — say so */}
+        {older > 0 && <span>{num(older)} رویداد پیش از این تاریخ ثبت شده</span>}
+      </span>
+    </li>
+  );
+
+  return (
+    <ol className="xp-ht" ref={ref}>
+      <i className="xp-ht-rail is-plant" aria-hidden="true" />
+      <i className="xp-ht-rail is-main" aria-hidden="true" />
+      <i className="xp-ht-rail is-market" aria-hidden="true" />
+      {groups.map((g, gi) => (
+        <Fragment key={g.month}>
+          <li className="xp-ht-month">
+            <span className="xp-ht-month-label">
+              <b>{g.label}</b>
+              <span>{num(g.items.length)} رویداد</span>
+            </span>
+          </li>
+          {g.items.map(([e, key], ii) => (
+            <Fragment key={key}>
+              {gi === atGroup && ii === atItem && marker}
+              <EvRow
+                ev={e}
+                id={key}
+                open={open === key}
+                flash={flash === e.id}
+                onOpen={onOpen}
+                onJump={onJump}
+              />
+            </Fragment>
+          ))}
+        </Fragment>
+      ))}
+      {atGroup < 0 && complete && marker}
+    </ol>
+  );
+});
+
+/** Scroll a row into view inside `root`. False when it is not rendered yet. */
+function scrollToRow(root: HTMLElement | null, to: string): boolean {
+  const el = root?.querySelector<HTMLElement>(`[data-ev="${CSS.escape(to)}"]`);
+  if (!el) return false;
+  el.scrollIntoView({ block: "center", behavior: "smooth" });
+  return true;
+}
+
+/** Shared jump behaviour: scroll there, then highlight it for a moment.
+ *  The highlight is state, not a class — React owns these rows and would wipe
+ *  an imperatively added one on the next render. Set synchronously, so it also
+ *  works where requestAnimationFrame is throttled (a hidden or background tab). */
+function useFlash() {
+  const [flash, setFlash] = useState<string | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  // stable, so callers can list it as an effect dependency without re-running
+  const fire = useCallback((to: string) => {
+    window.clearTimeout(timer.current);
+    setFlash(to);
+    timer.current = window.setTimeout(() => setFlash(null), 1600);
+  }, []);
+  return { flash, fire };
+}
+
+/** Vertical, colour-coded, three-lane stream of everything that ever happened. */
+function HistoryTimeline({ events, start }: { events: Ev[]; start?: string | null }) {
+  const [shown, setShown] = useState(HT_PAGE);
+  const [open, setOpen] = useState<string | null>(null);
+  const [off, setOff] = useState<Set<EvKind>>(new Set());
+  const [full, setFull] = useState(false);
+  const stream = useRef<HTMLOListElement>(null);
+  const pending = useRef<string | null>(null);
+  const { flash, fire } = useFlash();
+
+  // any click that isn't on an open row closes the popover; Esc does too
+  useEffect(() => {
+    if (open == null) return;
+    const away = () => setOpen(null);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null);
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
+  const counts = useMemo(() => {
+    const c = new Map<EvKind, number>();
+    for (const e of events) c.set(e.kind, (c.get(e.kind) ?? 0) + 1);
+    return c;
+  }, [events]);
+  const kept = useMemo(() => events.filter((e) => !off.has(e.kind)), [events, off]);
+
+  // a link can point past the paging cut-off — render that far, then scroll
+  function jump(to: string) {
+    setOpen(null);
+    if (scrollToRow(stream.current, to)) {
+      fire(to);
+      return;
+    }
+    const idx = kept.findIndex((e) => e.id === to);
+    if (idx < 0) return;
+    pending.current = to;
+    setShown((n) => Math.max(n, idx + 20));
+  }
+
+  useEffect(() => {
+    if (!pending.current) return;
+    const to = pending.current;
+    pending.current = null;
+    if (scrollToRow(stream.current, to)) fire(to);
+  }, [shown, fire]);
+
+  function toggle(k: EvKind) {
+    setOff((prev) => {
+      const next = new Set(prev);
+      if (next.has(k)) next.delete(k);
+      else next.add(k);
+      return next;
+    });
+    setOpen(null);
+  }
+
+  const legend = (
+    <div className="xp-ht-legend">
+      {(["main", "plant", "market"] as Lane[]).map((lane) => {
+        const kinds = EV_ORDER.filter((k) => EV_META[k].lane === lane && counts.has(k));
+        if (kinds.length === 0) return null;
+        return (
+          <span key={lane} className={`xp-ht-lane-group is-${lane}`}>
+            <b className="xp-ht-lane-name">{LANE_LABEL[lane]}</b>
+            {kinds.map((k) => (
+              <button
+                key={k}
+                type="button"
+                className={`xp-ht-key ${k}${off.has(k) ? " off" : ""}`}
+                onClick={() => toggle(k)}
+                aria-pressed={!off.has(k)}
+                title="نمایش / پنهان کردن"
+              >
+                <i />
+                {EV_META[k].icon} {EV_META[k].label}
+                <b>{num(counts.get(k) ?? 0)}</b>
+              </button>
+            ))}
+          </span>
+        );
+      })}
+    </div>
+  );
+
+  return (
+    <>
+      {legend}
+      <div className="xp-ht-bar-row">
+        <span className="xp-ht-hint">
+          خط وسط این مشتری است · شاخه‌ها اتفاق‌های کارخانه و بازار · روی هر ردیف بزنید
+        </span>
+        <button
+          type="button"
+          className="xp-ht-full"
+          onClick={() => {
+            // requestFullscreen needs the click itself, so ask before mounting
+            document.documentElement.requestFullscreen?.().catch(() => {});
+            setFull(true);
+          }}
+        >
+          ⛶ تمام‌صفحه
+        </button>
+      </div>
+      <EvStream
+        ref={stream}
+        events={kept.slice(0, shown)}
+        start={start}
+        complete={kept.length <= shown}
+        open={open}
+        flash={flash}
+        onOpen={setOpen}
+        onJump={jump}
+      />
+      {kept.length > shown && (
+        <button type="button" className="xp-more" onClick={() => setShown((n) => n + HT_PAGE * 4)}>
+          نمایش بیشتر — {num(kept.length - shown)} رویداد باقی‌مانده
+        </button>
+      )}
+      {full && (
+        <TimelineModal events={kept} start={start} legend={legend} onClose={() => setFull(false)} />
+      )}
+    </>
+  );
+}
+
+const ZOOM_MIN = 0.6;
+const ZOOM_MAX = 2.4;
+
+/** Full-screen graph: every event, ctrl+wheel to zoom, plain wheel to scroll. */
+function TimelineModal({
+  events,
+  start,
+  legend,
+  onClose,
+}: {
+  events: Ev[];
+  start?: string | null;
+  legend: ReactNode;
+  onClose: () => void;
+}) {
+  const [zoom, setZoom] = useState(1);
+  const [open, setOpen] = useState<string | null>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const stream = useRef<HTMLOListElement>(null);
+  const { flash, fire } = useFlash();
+
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && (open ? setOpen(null) : onClose());
+    document.addEventListener("keydown", esc);
+    // React attaches wheel passively, so preventDefault needs a native listener
+    const el = scroll.current;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      setZoom((z) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z - e.deltaY * 0.0015)));
+    };
+    el?.addEventListener("wheel", wheel, { passive: false });
+    // the page behind must not scroll while the modal owns the screen
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", esc);
+      el?.removeEventListener("wheel", wheel);
+      document.body.style.overflow = prev;
+    };
+  }, [onClose, open]);
+
+  // Esc in native fullscreen is swallowed by the browser, so close on exit too
+  useEffect(() => {
+    const leave = () => {
+      if (!document.fullscreenElement) onClose();
+    };
+    document.addEventListener("fullscreenchange", leave);
+    return () => {
+      document.removeEventListener("fullscreenchange", leave);
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    };
+  }, [onClose]);
+
+  function jump(to: string) {
+    setOpen(null);
+    if (scrollToRow(stream.current, to)) fire(to);
+  }
+
+  return (
+    <div className="xp-ht-modal" onPointerDown={onClose}>
+      {/* rows stop their own pointerdown, so anything else in here is "outside" */}
+      <div
+        className="xp-ht-sheet"
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          setOpen(null);
+        }}
+      >
+        <header className="xp-ht-sheet-head">
+          <h3>🕘 تایم‌لاین کامل</h3>
+          <span className="xp-ht-sheet-count">{num(events.length)} رویداد</span>
+          <div className="xp-ht-zoom">
+            <button type="button" onClick={() => setZoom((z) => Math.max(ZOOM_MIN, z - 0.2))} aria-label="کوچک‌نمایی">−</button>
+            <span className="mono">{Math.round(zoom * 100)}%</span>
+            <button type="button" onClick={() => setZoom((z) => Math.min(ZOOM_MAX, z + 0.2))} aria-label="بزرگ‌نمایی">+</button>
+            <button type="button" onClick={() => setZoom(1)} className="xp-ht-zoom-reset">۱۰۰٪</button>
+          </div>
+          <button type="button" className="xp-ht-close" onClick={onClose} aria-label="بستن">✕</button>
+        </header>
+        <div className="xp-ht-sheet-legend">{legend}</div>
+        <div className="xp-ht-sheet-body" ref={scroll}>
+          <div style={{ zoom }}>
+            <EvStream
+              ref={stream}
+              events={events}
+              start={start}
+              complete
+              open={open}
+              flash={flash}
+              onOpen={setOpen}
+              onJump={jump}
+            />
+          </div>
+        </div>
+        <footer className="xp-ht-sheet-foot">
+          Ctrl + چرخ ماوس برای زوم · ↪ روی هر ردیف برای پرش به رویداد مرتبط · Esc برای بستن
+        </footer>
+      </div>
     </div>
   );
 }
@@ -648,8 +1781,8 @@ function SparkCard({ label, monthly, field }: { label: string; monthly: MonthlyP
       </div>
       <Sparkline values={values} />
       <div className="xp-tm-axis mono" dir="ltr">
-        <span>{monthly[0]?.month ?? ""}</span>
-        <span>{monthly[monthly.length - 1]?.month ?? ""}</span>
+        <span>{jalaliMonth(monthly[0]?.month)}</span>
+        <span>{jalaliMonth(monthly[monthly.length - 1]?.month)}</span>
       </div>
     </div>
   );
@@ -1091,6 +2224,8 @@ export function ExploreCustomerPage() {
     [data],
   );
 
+  const history = useMemo(() => (data ? buildHistory(data) : []), [data]);
+
   if (err) return <div className="xp-page"><p className="xp-empty">خطا: {err}</p></div>;
   if (!data) return <div className="xp-page"><p className="xp-empty">در حال بارگذاری {id}…</p></div>;
 
@@ -1465,6 +2600,14 @@ export function ExploreCustomerPage() {
           id={(p) => String(p["Product_ID"])}
           detail={(p) => <Fields rec={p} title="ردیف خام محصول" />}
         />
+      </Section>
+
+      <Section
+        title="🕘 تایم‌لاین کامل"
+        sub="سه خط موازی: این مشتری، کارخانه، بازار — از تازه‌ترین به قدیمی‌ترین"
+        count={history.length}
+      >
+        <HistoryTimeline events={history} start={c["Relationship_Start_Date"] as string | null} />
       </Section>
 
       <Section title="رکورد خام مشتری" count={Object.keys(c).length}>

@@ -1,3 +1,4 @@
+import threading
 from datetime import date
 
 from dotenv import load_dotenv
@@ -52,7 +53,17 @@ def _warm_cache():
         e.snapshot()  # warms _cache[default_as_of]
         explore_customers()  # warms explorer index + marketing metrics
     except Exception:
-        pass  # missing demo.xlsx at dev time — health endpoint will report it
+        return  # missing demo.xlsx at dev time — health endpoint will report it
+    # each scrubber stop costs ~2s of metrics; warm them off the request path
+    threading.Thread(target=_warm_stops, daemon=True).start()
+
+
+def _warm_stops():
+    for stop in _get_stops():
+        try:
+            explore_customers(as_of=date.fromisoformat(stop))
+        except Exception:
+            return
 
 
 def _as_of(as_of: date | None):
@@ -171,9 +182,9 @@ def product_detail(product_id: str, as_of: date | None = Query(None)):
 
 # --- data explorer -----------------------------------------------------------
 # Raw per-customer view of every ERD entity. Separate from the metrics path:
-# no scorecards, no as-of gating. See backend/explore.py.
+# render what was knowable that day. See backend/explore.py.
 
-_explore_index: list[dict] | None = None
+_explore_index: dict[str, list[dict]] = {}  # key: as_of ISO date or "" for whole history
 _explore_metrics: dict[str, dict] = {}  # key: as_of ISO date or "" for whole history
 _explore_segments: dict | None = None
 
@@ -200,17 +211,37 @@ def _get_metrics(as_of: str | None = None) -> dict:
     return _explore_metrics[key]
 
 
+_index_stops: list[str] | None = None
+
+
+def _get_stops() -> list[str]:
+    global _index_stops
+    if _index_stops is None:
+        _index_stops = explore.index_stops(get_engine().raw)
+    return _index_stops
+
+
 @app.get("/explore/customers")
-def explore_customers():
-    global _explore_index
-    if _explore_index is None:
-        m = _get_metrics()
-        rows = explore.customer_index(get_engine().raw)
+def explore_customers(as_of: date | None = Query(None)):
+    """Customer list, optionally as it was known on as_of (scrubber positions)."""
+    iso = _as_of(as_of)
+    key = iso or ""
+    if key not in _explore_index:
+        raw = get_engine().raw
+        if iso:
+            from engine import apply_as_of
+            import pandas as pd
+
+            frames = apply_as_of(raw, pd.Timestamp(iso))
+        else:
+            frames = raw
+        m = _get_metrics(iso)
+        rows = explore.customer_index(frames)
         for r in rows:
             mm = m.get(r["customer_id"])
             r["rfm_segment"] = mm["rfm"]["segment"] if mm else None
-        _explore_index = rows
-    return {"customers": _explore_index}
+        _explore_index[key] = rows
+    return {"customers": _explore_index[key], "as_of": iso, "stops": _get_stops()}
 
 
 @app.get("/explore/backtest")

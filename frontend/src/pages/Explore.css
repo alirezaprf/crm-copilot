@@ -166,6 +166,16 @@
   transition: opacity 0.15s;
 }
 
+/* stays reachable while reading the panels below it */
+@media (min-width: 721px) {
+  .xp-tm {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 20;
+    box-shadow: 0 6px 14px -10px rgb(0 0 0 / 0.45);
+  }
+}
+
 .xp-tm.loading {
   opacity: 0.65;
 }
@@ -1189,3 +1199,744 @@ a.xp-tm-event {
 
 .xp-voc-rank i.up { color: var(--risk); }
 .xp-voc-rank i.down { color: var(--success); }
+
+
+/* ── customer-list scrubber ───────────────────────────────────────── */
+
+.xp-scrub {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.7rem 0.9rem 0.6rem;
+  margin-block-end: 0.8rem;
+  transition: opacity 0.15s;
+}
+
+.xp-scrub.loading {
+  opacity: 0.6;
+}
+
+.xp-scrub-step {
+  font-size: 0.66rem;
+  color: var(--ink-faint);
+}
+
+.xp-scrub-slices {
+  display: flex;
+  gap: 3px;
+}
+
+.xp-scrub-slice {
+  flex: 1;
+  min-width: 0;
+  font-family: inherit;
+  font-size: 0.6rem;
+  line-height: 1;
+  color: var(--ink-faint);
+  background: var(--surface-hi);
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 0.45rem 0.1rem 0.3rem;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.xp-scrub-slice.on {
+  background: var(--accent-dim);
+  color: var(--ink-dim);
+}
+
+.xp-scrub-slice.now {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #052b27;
+  font-weight: 700;
+}
+
+/* ten labels never fit a phone — the head already names the current date */
+@media (max-width: 720px) {
+  .xp-scrub-slice {
+    min-height: 1.75rem;
+  }
+
+  .xp-scrub-slice span {
+    display: none;
+  }
+}
+
+.xp-scrub-strip input[type="range"] {
+  width: 100%;
+  margin: 0.35rem 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* ── full history timeline ────────────────────────────────────────── */
+/* Three lanes like a commit graph: the customer's own history is the middle
+   rail, the factory branches off one side and the market off the other. Lane
+   x-positions are logical so the graph mirrors correctly under dir="rtl". */
+
+.xp-ht-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.4rem 1.1rem;
+  margin-block-end: 0.6rem;
+}
+
+.xp-ht-lane-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.4rem;
+  padding: 0.25rem 0.45rem;
+  border-radius: 6px;
+  background: var(--surface-hi);
+  border-inline-start: 3px solid var(--lane, var(--line-hi));
+}
+
+.xp-ht-lane-group.is-main   { --lane: var(--accent); }
+.xp-ht-lane-group.is-plant  { --lane: #a78bfa; }
+.xp-ht-lane-group.is-market { --lane: #3b82f6; }
+
+.xp-ht-lane-name {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-dim);
+  margin-inline-end: 0.15rem;
+}
+
+.xp-ht-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--ink-dim);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 0.18rem 0.45rem;
+  cursor: pointer;
+}
+
+.xp-ht-key:hover {
+  border-color: var(--line-hi);
+}
+
+.xp-ht-key.off {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+
+.xp-ht-key i {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--ev, var(--ink-faint));
+}
+
+.xp-ht-key b {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.xp-ht-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-block-end: 0.7rem;
+}
+
+.xp-ht-hint {
+  font-size: 0.7rem;
+  color: var(--ink-faint);
+}
+
+.xp-ht-full {
+  margin-inline-start: auto;
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-dim);
+  border: 1px solid transparent;
+  border-radius: 5px;
+  padding: 0.25rem 0.6rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.xp-ht-full:hover {
+  border-color: var(--accent);
+}
+
+/* modifiers are `is-` prefixed: a bare `.main` would inherit the app shell's
+   page padding from global.css and blow the rail out to 24px wide */
+
+/* ── the graph ────────────────────────────────────────────────────── */
+
+.xp-ht {
+  /* Lane centres, measured from the start edge of the row. Spaced so the big
+     main-lane dot clears the branch dots: 1.3rem radius + 0.65rem + breathing. */
+  --x-plant: 1rem;
+  --x-main: 3.4rem;
+  --x-market: 5.8rem;
+  --gutter: 6.8rem;
+
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.xp-ht-rail {
+  position: absolute;
+  inset-block: 0.7rem;
+  width: 2px;
+  border-radius: 1px;
+}
+
+.xp-ht-rail.is-main   { inset-inline-start: calc(var(--x-main) - 1px); background: var(--line-hi); }
+.xp-ht-rail.is-plant  { inset-inline-start: calc(var(--x-plant) - 1px); background: var(--line); opacity: 0.7; }
+.xp-ht-rail.is-market { inset-inline-start: calc(var(--x-market) - 1px); background: var(--line); opacity: 0.7; }
+
+/* Month separator: a rule across the full width with the month sitting in the
+   middle of it. The opaque padding is what breaks the three rails, so the gap
+   between months reads as a real break rather than a label pinned to a row. */
+.xp-ht-month {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  /* the gap itself — padding, not margin, so the background masks the rails */
+  padding-block: 1.15rem;
+  background: var(--surface);
+  position: relative;
+}
+
+.xp-ht-month::before,
+.xp-ht-month::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.xp-ht-month-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  font-size: 0.7rem;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+/* the one separator that is not a month: where this relationship began */
+.xp-ht-month.is-start::before,
+.xp-ht-month.is-start::after {
+  height: 2px;
+  background: var(--success);
+  opacity: 0.55;
+}
+
+.xp-ht-month.is-start .xp-ht-month-label {
+  background: var(--success-dim);
+  border: 1px solid var(--success);
+  border-radius: 6px;
+  padding: 0.3rem 0.7rem;
+  color: var(--success);
+}
+
+.xp-ht-month.is-start .xp-ht-month-label b,
+.xp-ht-month.is-start .xp-ht-month-label .mono {
+  color: var(--success);
+}
+
+.xp-ht-month-label b {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+
+.xp-ht-item {
+  --dot: 1.3rem;
+  /* the row has to be at least as tall as its dot or dots collide vertically */
+  min-block-size: calc(var(--dot) + 0.4rem);
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--gutter) 5.9rem 1fr auto auto;
+  align-items: baseline;
+  gap: 0.55rem;
+  padding: 0.34rem 0;
+  padding-inline-end: 0.4rem;
+  border-radius: 5px;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.xp-ht-item.lane-main   { --dot: 2.6rem; --x: var(--x-main); }
+.xp-ht-item.lane-plant  { --x: var(--x-plant); }
+.xp-ht-item.lane-market { --x: var(--x-market); }
+
+.xp-ht-item:hover,
+.xp-ht-item.open {
+  background: var(--surface-hi);
+}
+
+/* branch connector: from the side rail across to the customer's own rail */
+.xp-ht-link {
+  position: absolute;
+  inset-block-start: 50%;
+  height: 2px;
+  background: var(--ev, var(--line-hi));
+  opacity: 0.55;
+}
+
+.xp-ht-link.is-plant  { inset-inline-start: var(--x-plant); inline-size: calc(var(--x-main) - var(--x-plant)); }
+.xp-ht-link.is-market { inset-inline-start: var(--x-main);  inline-size: calc(var(--x-market) - var(--x-main)); }
+
+.xp-ht-dot {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: calc(var(--x) - var(--dot) / 2);
+  transform: translateY(-50%);
+  width: var(--dot);
+  height: var(--dot);
+  display: grid;
+  place-items: center;
+  font-size: 0.68rem;
+  line-height: 1;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--ev, var(--ink-faint));
+}
+
+/* the customer's own events read from across the room; branches stay small */
+.xp-ht-item.lane-main .xp-ht-dot {
+  font-size: 1.7rem;
+  border-width: 3px;
+}
+
+.xp-ht-date {
+  grid-column: 2;
+  color: var(--ink-dim);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.xp-ht-text {
+  grid-column: 3;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.xp-ht-text > b {
+  font-weight: 700;
+  font-size: 0.84rem;
+  color: var(--ink);
+}
+
+/* branch rows read as context, not as the customer's own actions */
+.xp-ht-item:not(.lane-main) .xp-ht-text > b {
+  font-weight: 600;
+  color: var(--ink-dim);
+}
+
+.xp-ht-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.45rem;
+  font-size: 0.75rem;
+  color: var(--ink-dim);
+  min-width: 0;
+}
+
+/* the one or two numbers that matter, coloured so they read at a glance */
+.xp-ht-chip {
+  font-weight: 700;
+  font-size: 0.74rem;
+  border-radius: 4px;
+  padding: 0.05rem 0.35rem;
+  background: var(--surface-raised);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.xp-ht-chip.ok   { background: var(--success-dim); color: var(--success); }
+.xp-ht-chip.warn { background: var(--warn-dim);    color: var(--warn); }
+.xp-ht-chip.risk { background: var(--risk-dim);    color: var(--risk); }
+
+/* an edge in the graph: click to scroll to the row this one points at */
+.xp-ht-jump {
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #3b82f6;
+  background: rgba(59, 130, 246, 0.12);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 0.05rem 0.35rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.xp-ht-jump:hover {
+  border-color: #3b82f6;
+}
+
+.xp-ht-jump.is-more {
+  color: var(--ink-dim);
+  background: var(--surface-raised);
+  cursor: pointer;
+}
+
+.xp-ht-pop-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.4rem;
+  /* a lot can span dozens of invoices, and a family dozens of complaints */
+  max-height: 9rem;
+  overflow-y: auto;
+  margin-block-start: 0.55rem;
+  padding-block-start: 0.45rem;
+  border-block-start: 1px dashed var(--line);
+}
+
+.xp-ht-pop-links > b {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-faint);
+  margin-inline-end: 0.2rem;
+}
+
+/* where you landed after a jump */
+@keyframes xp-ht-flash {
+  0%   { background: rgba(59, 130, 246, 0.34); }
+  100% { background: transparent; }
+}
+
+.xp-ht-item.flash {
+  animation: xp-ht-flash 1.6s ease-out;
+}
+
+.xp-ht-item.flash .xp-ht-dot {
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.28);
+}
+
+/* how much of the invoice is collected — full green bar = nothing owed */
+.xp-ht-bar {
+  display: block;
+  height: 4px;
+  max-width: 22rem;
+  margin-block-start: 0.15rem;
+  border-radius: 2px;
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.xp-ht-bar i {
+  display: block;
+  height: 100%;
+  background: var(--success);
+  border-radius: 2px;
+}
+
+.xp-ht-tag {
+  grid-column: 4;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ev, var(--ink-dim));
+  background: var(--surface-hi);
+  border-radius: 5px;
+  padding: 0.12rem 0.4rem;
+  white-space: nowrap;
+}
+
+/* "there is more in here" — quiet until you look for it */
+.xp-ht-info {
+  grid-column: 5;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #3b82f6;
+  opacity: 0.3;
+  align-self: center;
+}
+
+.xp-ht-item:hover .xp-ht-info,
+.xp-ht-item.open .xp-ht-info {
+  opacity: 1;
+}
+
+/* the depth layer: everything that didn't fit on the row */
+.xp-ht-pop {
+  position: absolute;
+  inset-block-start: calc(100% + 0.2rem);
+  inset-inline-start: var(--gutter);
+  inset-inline-end: 0.4rem;
+  z-index: 30;
+  cursor: default;
+  background: var(--surface);
+  border: 1px solid var(--line-hi);
+  border-inline-start: 3px solid var(--ev, var(--ink-faint));
+  border-radius: 6px;
+  padding: 0.6rem 0.75rem;
+  box-shadow: 0 10px 26px -12px rgb(0 0 0 / 0.5);
+}
+
+.xp-ht-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--ink);
+  padding-block-end: 0.4rem;
+  margin-block-end: 0.45rem;
+  border-block-end: 1px dashed var(--line);
+}
+
+.xp-ht-pop-head .mono {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-faint);
+}
+
+.xp-ht-pop-rows {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.22rem 0.9rem;
+  margin: 0;
+  font-size: 0.76rem;
+}
+
+.xp-ht-pop-rows dt {
+  color: var(--ink-dim);
+  white-space: nowrap;
+}
+
+.xp-ht-pop-rows dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.xp-ht-pop-note {
+  margin: 0.55rem 0 0;
+  padding-block-start: 0.45rem;
+  border-block-start: 1px dashed var(--line);
+  font-size: 0.76rem;
+  line-height: 1.7;
+  color: var(--ink-dim);
+}
+
+/* one colour per event kind — dot, tag, connector and popover all read it */
+.xp-ht-item.sale,            .xp-ht-key.sale            { --ev: var(--accent); }
+.xp-ht-item.pay,             .xp-ht-key.pay             { --ev: var(--success); }
+.xp-ht-item.bounce,          .xp-ht-key.bounce          { --ev: var(--risk); }
+.xp-ht-item.complaint,       .xp-ht-key.complaint       { --ev: var(--risk); }
+.xp-ht-item.resolved,        .xp-ht-key.resolved        { --ev: var(--success); }
+.xp-ht-item.offer,           .xp-ht-key.offer           { --ev: var(--warn); }
+.xp-ht-item.crm,             .xp-ht-key.crm             { --ev: #3b82f6; }
+.xp-ht-item.dev,             .xp-ht-key.dev             { --ev: #a78bfa; }
+.xp-ht-item.signal,          .xp-ht-key.signal          { --ev: var(--ink-faint); }
+.xp-ht-item.qc_fail,         .xp-ht-key.qc_fail         { --ev: var(--risk); }
+.xp-ht-item.peer_complaint,  .xp-ht-key.peer_complaint  { --ev: #f0883e; }
+.xp-ht-item.complaint_spike, .xp-ht-key.complaint_spike { --ev: var(--warn); }
+.xp-ht-item.market,          .xp-ht-key.market          { --ev: #3b82f6; }
+.xp-ht-item.cost_jump,       .xp-ht-key.cost_jump       { --ev: #a78bfa; }
+
+/* only the kinds that mean trouble get a tint, so red still stands out */
+.xp-ht-item.complaint,
+.xp-ht-item.bounce,
+.xp-ht-item.qc_fail {
+  background: var(--risk-dim);
+}
+
+.xp-ht-item.complaint:hover,
+.xp-ht-item.bounce:hover,
+.xp-ht-item.qc_fail:hover,
+.xp-ht-item.complaint.open,
+.xp-ht-item.bounce.open,
+.xp-ht-item.qc_fail.open {
+  background: rgba(224, 82, 82, 0.2);
+}
+
+/* ── full-screen sheet ────────────────────────────────────────────── */
+
+.xp-ht-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: rgb(0 0 0 / 0.5);
+  cursor: default;
+}
+
+.xp-ht-modal:fullscreen,
+:fullscreen .xp-ht-modal {
+  padding: 0;
+}
+
+:fullscreen .xp-ht-sheet {
+  width: 100%;
+  border-radius: 0;
+  border: 0;
+}
+
+.xp-ht-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(100rem, 100%);
+  height: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line-hi);
+  border-radius: 10px;
+  box-shadow: 0 24px 70px -20px rgb(0 0 0 / 0.6);
+  overflow: hidden;
+}
+
+.xp-ht-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.7rem 1rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.xp-ht-sheet-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.xp-ht-sheet-count {
+  font-size: 0.74rem;
+  color: var(--ink-dim);
+}
+
+.xp-ht-zoom {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.xp-ht-zoom button {
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink);
+  background: var(--surface-hi);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  min-width: 1.7rem;
+  padding: 0.28rem 0.4rem;
+  cursor: pointer;
+}
+
+.xp-ht-zoom button:hover {
+  border-color: var(--line-hi);
+}
+
+.xp-ht-zoom .mono {
+  font-size: 0.74rem;
+  color: var(--ink-dim);
+  min-width: 2.6rem;
+  text-align: center;
+}
+
+.xp-ht-zoom-reset {
+  font-size: 0.7rem !important;
+}
+
+.xp-ht-close {
+  font-family: inherit;
+  font-size: 0.9rem;
+  color: var(--ink-dim);
+  background: none;
+  border: none;
+  padding: 0.2rem 0.4rem;
+  cursor: pointer;
+}
+
+.xp-ht-close:hover {
+  color: var(--risk);
+}
+
+.xp-ht-sheet-legend {
+  padding: 0.6rem 1rem 0;
+  border-block-end: 1px solid var(--line);
+}
+
+.xp-ht-sheet-body {
+  flex: 1;
+  overflow: auto;
+  padding: 0.4rem 1rem 1.5rem;
+  overscroll-behavior: contain;
+}
+
+/* full screen has room to spare — push the branches well clear of the spine */
+.xp-ht-sheet-body .xp-ht {
+  --x-plant: 1.6rem;
+  --x-main: 6.4rem;
+  --x-market: 11.2rem;
+  --gutter: 12.4rem;
+}
+
+.xp-ht-sheet-foot {
+  padding: 0.4rem 1rem;
+  font-size: 0.68rem;
+  color: var(--ink-faint);
+  border-block-start: 1px solid var(--line);
+}
+
+@media (max-width: 720px) {
+  .xp-ht-item {
+    grid-template-columns: var(--gutter) 1fr auto;
+    row-gap: 0.15rem;
+  }
+
+  .xp-ht-date,
+  .xp-ht-text,
+  .xp-ht-tag {
+    grid-column: 2;
+  }
+
+  .xp-ht-tag {
+    justify-self: start;
+  }
+
+  .xp-ht-info {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .xp-ht-pop {
+    inset-inline: 0;
+  }
+
+  .xp-ht-modal {
+    padding: 0;
+  }
+
+  .xp-ht-sheet {
+    border-radius: 0;
+    border: 0;
+  }
+}
