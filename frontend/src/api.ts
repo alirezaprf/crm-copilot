@@ -592,3 +592,42 @@ export type OfferReco = {
 export function fetchOfferReco(id: string) {
   return get<OfferReco>(`/explore/customers/${encodeURIComponent(id)}/offer-reco`);
 }
+
+export type RepSummary = { rep_id: string; customers: number; at_risk: number; churn_flags: number };
+
+export type RepVisit = {
+  customer_id: string;
+  segment: string | null;
+  churn_flag: boolean;
+  churn_ratio: number | null;
+  revenue: number | null;
+  margin_pct: number | null;
+  open_complaints: number;
+  complaints: { complaint_id: string; title: string; severity: string }[];
+  last_touch: { event_time: string | null; summary: string; next_action: string } | null;
+  offer: OfferReco["recommendations"][number] | null;
+};
+
+export type RepBriefing = {
+  rep_id: string;
+  customer_count: number;
+  segment_changes: { customer_id: string; month: string; segment: string }[];
+  open_actions: {
+    customer_id: string;
+    interaction_id: string;
+    event_time: string | null;
+    age_days: number | null;
+    interaction_type: string;
+    next_action: string;
+    summary: string;
+  }[];
+  visits: RepVisit[];
+};
+
+export function fetchReps() {
+  return get<{ reps: RepSummary[] }>("/explore/reps");
+}
+
+export function fetchRepBriefing(id: string) {
+  return get<RepBriefing>(`/explore/reps/${encodeURIComponent(id)}`);
+}

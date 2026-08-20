@@ -1081,3 +1081,31 @@
   gap: 0.4rem;
   flex-wrap: wrap;
 }
+
+/* ── rep briefing extras ──────────────────────────────────────────── */
+
+.xp-visit-list {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  font-size: 0.66rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.xp-visit-touch,
+.xp-visit-offer {
+  margin: 0.4rem 0 0;
+  font-size: 0.66rem;
+  color: var(--ink-dim);
+  line-height: 1.6;
+}
+
+.xp-visit-offer b {
+  color: var(--ink);
+}
+
+a.xp-tm-event {
+  text-decoration: none;
+}

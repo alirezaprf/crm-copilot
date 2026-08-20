@@ -191,3 +191,140 @@ def offer_reco(raw: dict, customer_id: str, margin_pct: float | None) -> dict:
         ),
         "recommendations": recos[:3],
     }
+
+
+# --- rep briefing -------------------------------------------------------------
+
+NO_ACTION = "بدون اقدام"
+
+
+def _latest_crm_rows(raw: dict) -> pd.DataFrame:
+    crm = raw["crm"].copy()
+    crm["cid"] = crm["Customer_ID"].astype(str)
+    crm = crm.sort_values("Record_Version").drop_duplicates("Interaction_ID", keep="last")
+    return crm
+
+
+def rep_list(raw: dict, metrics_map: dict) -> list[dict]:
+    cust = raw["customers"]
+    out = []
+    for rep, grp in cust.groupby(cust["Sales_Rep_ID"].astype(str)):
+        cids = grp["Customer_ID"].astype(str)
+        at_risk = churn = 0
+        for c in cids:
+            m = metrics_map.get(c)
+            if not m:
+                continue
+            if m["rfm"]["segment"] == SEG_AT_RISK:
+                at_risk += 1
+            if m["rfm"]["churn_flag"]:
+                churn += 1
+        out.append({
+            "rep_id": rep,
+            "customers": int(len(cids)),
+            "at_risk": at_risk,
+            "churn_flags": churn,
+        })
+    out.sort(key=lambda r: -r["at_risk"])
+    return out
+
+
+def rep_briefing(raw: dict, metrics_map: dict, seg_history: dict, rep_id: str) -> dict:
+    cust = raw["customers"]
+    mine = cust[cust["Sales_Rep_ID"].astype(str) == str(rep_id)]
+    if mine.empty:
+        return {}
+    cids = [str(c) for c in mine["Customer_ID"]]
+
+    # latest segment transition per customer, newest first
+    changes = []
+    for c in cids:
+        hist = seg_history.get(c, [])
+        prev = None
+        last_change = None
+        for e in hist:
+            if e["segment"] != prev:
+                last_change = e
+                prev = e["segment"]
+        if last_change:
+            changes.append({"customer_id": c, **{k: str(v) for k, v in last_change.items()}})
+    changes.sort(key=lambda x: x["month"], reverse=True)
+
+    # open CRM commitments: latest version per interaction with a real next action
+    crm = _latest_crm_rows(raw)
+    mine_crm = crm[crm["cid"].isin(cids)]
+    todo = mine_crm[mine_crm["Next_Action"].astype(str) != NO_ACTION].copy()
+    todo["t"] = pd.to_datetime(todo["Event_Time"], errors="coerce")
+    ref = pd.to_datetime(raw["crm"]["Event_Time"], errors="coerce").max()
+    todo = todo.sort_values("t", ascending=False).head(10)
+    actions = [
+        {
+            "customer_id": str(r["cid"]),
+            "interaction_id": str(r["Interaction_ID"]),
+            "event_time": None if pd.isna(r["t"]) else r["t"].strftime("%Y-%m-%d"),
+            "age_days": None if pd.isna(r["t"]) else int((ref - r["t"]).days),
+            "interaction_type": str(r["Interaction_Type"]),
+            "next_action": str(r["Next_Action"]),
+            "summary": str(r["Summary_Text"])[:160],
+        }
+        for _, r in todo.iterrows()
+    ]
+
+    # visit priority: at-risk segment, churn signal, open complaints, value
+    cmp_ = raw["complaints"]
+    open_cmp = cmp_[cmp_["Resolved_At"].isna()]
+    open_by_cid = open_cmp.groupby(open_cmp["Customer_ID"].astype(str))
+    scored = []
+    for c in cids:
+        m = metrics_map.get(c)
+        if not m:
+            continue
+        seg = m["rfm"]["segment"]
+        open_n = int(open_by_cid.size().get(c, 0)) if len(open_cmp) else 0
+        score = (
+            3 * (seg == SEG_AT_RISK)
+            + 2 * bool(m["rfm"]["churn_flag"])
+            + 2 * (open_n > 0)
+            + (m["value"]["revenue_rank_pct"] or 0)
+        )
+        scored.append((score, c, m, seg, open_n))
+    scored.sort(key=lambda x: -x[0])
+
+    visits = []
+    for score, c, m, seg, open_n in scored[:3]:
+        rows = open_cmp[open_cmp["Customer_ID"].astype(str) == c]
+        complaints = [
+            {"complaint_id": str(r["Complaint_ID"]), "title": str(r["Complaint_Title"]), "severity": str(r["Severity"])}
+            for _, r in rows.head(3).iterrows()
+        ]
+        last_touch = mine_crm[mine_crm["cid"] == c].sort_values("Event_Time").tail(1)
+        touch = None
+        if not last_touch.empty:
+            r = last_touch.iloc[0]
+            t = pd.to_datetime(r["Event_Time"], errors="coerce")
+            touch = {
+                "event_time": None if pd.isna(t) else t.strftime("%Y-%m-%d"),
+                "summary": str(r["Summary_Text"])[:160],
+                "next_action": str(r["Next_Action"]),
+            }
+        reco = offer_reco(raw, c, m["value"]["margin_pct"])
+        visits.append({
+            "customer_id": c,
+            "segment": seg,
+            "churn_flag": bool(m["rfm"]["churn_flag"]),
+            "churn_ratio": m["rfm"]["churn_ratio"],
+            "revenue": m["value"]["revenue"],
+            "margin_pct": m["value"]["margin_pct"],
+            "open_complaints": open_n,
+            "complaints": complaints,
+            "last_touch": touch,
+            "offer": reco["recommendations"][0] if reco["recommendations"] else None,
+        })
+
+    return {
+        "rep_id": str(rep_id),
+        "customer_count": len(cids),
+        "segment_changes": changes[:8],
+        "open_actions": actions,
+        "visits": visits,
+    }

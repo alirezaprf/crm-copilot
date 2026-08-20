@@ -300,6 +300,7 @@ export function ExplorePage() {
         <p>نمای خام هر ۱۶ شیت بر اساس ERD. یک مشتری را انتخاب کنید.</p>
         <nav className="xp-tools">
           <Link to="/explore/backtest">🔮 بک‌تست هشدار ریزش</Link>
+          <Link to="/explore/reps">🌅 کیف فروشنده</Link>
         </nav>
       </header>
 
@@ -806,7 +807,9 @@ function MetricsPanel({ m, monthly }: { m: ExploreMetrics; monthly: MonthlyPoint
         <h2>شاخص‌های بازاریابی</h2>
         {seg && <Badge tone={SEG_TONE[seg] ?? "warn"}>{seg}</Badge>}
         {m.rfm.churn_flag && (
-          <Badge tone="risk">سیگنال ریزش: {num(m.rfm.churn_ratio, 1)}× فاصله عادی خرید</Badge>
+          <Badge tone="risk">
+            سیگنال ریزش: {m.rfm.churn_ratio != null && m.rfm.churn_ratio > 99 ? "+۹۹" : num(m.rfm.churn_ratio, 1)}× فاصله عادی خرید
+          </Badge>
         )}
         <span className="xp-metrics-ref">مرجع تازگی: {m.reference_date}</span>
       </div>

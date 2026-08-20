@@ -225,6 +225,19 @@ def explore_backtest(month: str):
     return insights_module.backtest(get_engine().raw, _get_segments(), month)
 
 
+@app.get("/explore/reps")
+def explore_reps():
+    return {"reps": insights_module.rep_list(get_engine().raw, _get_metrics())}
+
+
+@app.get("/explore/reps/{rep_id}")
+def explore_rep(rep_id: str):
+    b = insights_module.rep_briefing(get_engine().raw, _get_metrics(), _get_segments(), rep_id)
+    if not b:
+        raise HTTPException(404, f"rep {rep_id} not found")
+    return b
+
+
 @app.get("/explore/customers/{customer_id}/offer-reco")
 def explore_offer_reco(customer_id: str):
     raw = get_engine().raw
