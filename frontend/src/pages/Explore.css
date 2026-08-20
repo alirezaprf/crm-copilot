@@ -113,6 +113,20 @@
   z-index: 1;
 }
 
+/* last-touch cell: the kind reads first, the date second */
+.xp-last {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  justify-content: flex-end;
+}
+
+.xp-last i {
+  font-style: normal;
+  font-size: 0.8rem;
+  line-height: 1;
+}
+
 /* ── tiles ────────────────────────────────────────────────────────── */
 
 .xp-tiles {
@@ -1436,25 +1450,57 @@ a.xp-tm-event {
   white-space: nowrap;
 }
 
-/* the one separator that is not a month: where this relationship began */
-.xp-ht-month.is-start::before,
-.xp-ht-month.is-start::after {
+/* The two separators that are not months: where this relationship began, and
+   where its record stops. Green to start; the end is yellow while the customer
+   is still active and red once Customer_Status says otherwise. */
+.xp-ht-month.is-mark::before,
+.xp-ht-month.is-mark::after {
   height: 2px;
-  background: var(--success);
+  background: var(--mark);
   opacity: 0.55;
 }
 
-.xp-ht-month.is-start .xp-ht-month-label {
-  background: var(--success-dim);
-  border: 1px solid var(--success);
+.xp-ht-month.is-mark .xp-ht-month-label {
+  background: var(--mark-dim);
+  border: 1px solid var(--mark);
   border-radius: 6px;
   padding: 0.3rem 0.7rem;
-  color: var(--success);
+  color: var(--mark);
 }
 
-.xp-ht-month.is-start .xp-ht-month-label b,
-.xp-ht-month.is-start .xp-ht-month-label .mono {
-  color: var(--success);
+.xp-ht-month.is-mark .xp-ht-month-label b,
+.xp-ht-month.is-mark .xp-ht-month-label .mono {
+  color: var(--mark);
+}
+
+.xp-ht-month.is-start { --mark: var(--success); --mark-dim: var(--success-dim); }
+.xp-ht-month.is-end   { --mark: var(--warn);    --mark-dim: var(--warn-dim); }
+
+/* explicitly inactive — the record does not just stop, it ended */
+.xp-ht-month.is-end.is-idle { --mark: var(--risk); --mark-dim: var(--risk-dim); }
+
+/* the same two markers, as jump chips in the legend */
+.xp-ht-key.is-mark {
+  color: var(--mark);
+  background: var(--mark-dim);
+  border-color: var(--mark);
+}
+
+.xp-ht-key.is-mark.is-start { --mark: var(--success); --mark-dim: var(--success-dim); }
+.xp-ht-key.is-mark.is-end   { --mark: var(--warn);    --mark-dim: var(--warn-dim); }
+.xp-ht-key.is-mark.is-end.is-idle { --mark: var(--risk); --mark-dim: var(--risk-dim); }
+
+.xp-ht-lane-group.is-marks { --lane: var(--ink-faint); }
+
+/* landing on a marker: pulse the pill, since the row flash paints a background
+   the pill already owns */
+@keyframes xp-ht-mark-flash {
+  0%   { box-shadow: 0 0 0 7px var(--mark-dim); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+.xp-ht-month.is-mark.flash .xp-ht-month-label {
+  animation: xp-ht-mark-flash 1.6s ease-out;
 }
 
 .xp-ht-month-label b {
@@ -1772,6 +1818,77 @@ a.xp-tm-event {
 .xp-ht-item.bounce.open,
 .xp-ht-item.qc_fail.open {
   background: rgba(224, 82, 82, 0.2);
+}
+
+/* the popover's way into the full invoice */
+.xp-ht-pop-open {
+  display: block;
+  width: 100%;
+  margin-block-start: 0.55rem;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-dim);
+  border: 1px solid transparent;
+  border-radius: 5px;
+  padding: 0.35rem 0.6rem;
+  cursor: pointer;
+}
+
+.xp-ht-pop-open:hover {
+  border-color: var(--accent);
+}
+
+/* ── invoice sheet ────────────────────────────────────────────────── */
+/* Stacks over the timeline sheet, so it needs the higher z-index and it takes
+   over Esc and the backdrop while it is up (see TimelineModal's `paused`). */
+.xp-inv-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: rgb(0 0 0 / 0.5);
+}
+
+.xp-inv-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(72rem, 100%);
+  max-height: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line-hi);
+  border-radius: 10px;
+  box-shadow: 0 24px 70px -20px rgb(0 0 0 / 0.6);
+  overflow: hidden;
+}
+
+.xp-inv-sheet .xp-ht-sheet-head h3 .mono {
+  font-size: 0.9rem;
+}
+
+.xp-inv-sheet .xp-ht-close {
+  margin-inline-start: auto;
+}
+
+.xp-inv-body {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.9rem 1rem 1.5rem;
+}
+
+@media (max-width: 720px) {
+  .xp-inv-modal {
+    padding: 0;
+  }
+
+  .xp-inv-sheet {
+    border-radius: 0;
+    border: 0;
+  }
 }
 
 /* ── full-screen sheet ────────────────────────────────────────────── */

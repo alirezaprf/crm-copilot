@@ -32,6 +32,16 @@ CONTEXT_CAP = 60          # per kind, so a noisy year cannot bury the main lane
 SPIKE_QUANTILE = 0.85     # plant-wide complaint months above this count as spikes
 COST_JUMP = 0.08          # |month-over-month| cost move that is worth a row
 
+# what counts as the customer touching us: (kind, frame, date column)
+INTERACTIONS = (
+    ("invoice", "invoices", "Invoice_Date"),
+    ("collection", "collections", "Event_Date"),
+    ("complaint", "complaints", "Created_At"),
+    ("crm", "crm", "Event_Time"),
+    ("offer", "offers", "Offer_Date"),
+    ("dev_request", "dev_requests", "Created_At"),
+)
+
 
 def _month_end(month: str) -> str | None:
     """YYYY-MM -> last day of that month, for putting monthly rows on a date axis."""
@@ -131,6 +141,22 @@ def customer_index(raw: dict) -> list[dict]:
         )
     }
 
+    # newest real touchpoint per customer, and which kind it was — a customer
+    # last heard from through a complaint reads very differently from one last
+    # seen buying. Share-of-wallet and market signals are excluded: they are
+    # things we observed, not things the customer did.
+    last: dict[str, tuple[str, str]] = {}
+    for kind, frame, col in INTERACTIONS:
+        df = raw[frame]
+        if df.empty or col not in df.columns:
+            continue
+        d = pd.to_datetime(df[col], errors="coerce")
+        newest = d.groupby(df["Customer_ID"].astype(str)).max().dropna()
+        for cid, when in newest.items():
+            iso = when.strftime("%Y-%m-%d")
+            if cid not in last or iso > last[cid][0]:
+                last[cid] = (iso, kind)
+
     out = []
     for row in json_records(cust):
         cid = str(row["Customer_ID"])
@@ -149,6 +175,8 @@ def customer_index(raw: dict) -> list[dict]:
             "kg": 0.0 if a is None else _f(a["kg"]),
             "first_sale": None if a is None else _iso(a["first_sale"]),
             "last_sale": None if a is None else _iso(a["last_sale"]),
+            "last_event": last.get(cid, (None, None))[0],
+            "last_event_kind": last.get(cid, (None, None))[1],
         }
         for name, vc in counts.items():
             item[name] = int(vc.get(cid, 0))

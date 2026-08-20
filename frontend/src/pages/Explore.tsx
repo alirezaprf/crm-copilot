@@ -241,8 +241,18 @@ function Section({
 
 type SortKey = keyof Pick<
   ExploreIndexRow,
-  "customer_id" | "sales_lines" | "invoices" | "revenue" | "kg" | "complaints" | "crm" | "offers" | "sow_months" | "last_sale"
+  "customer_id" | "sales_lines" | "invoices" | "revenue" | "kg" | "complaints" | "crm" | "offers" | "sow_months" | "last_sale" | "last_event"
 >;
+
+/** how the customer last touched us — matches explore.INTERACTIONS on the API */
+const LAST_KIND: Record<string, { icon: string; label: string }> = {
+  invoice: { icon: "🧾", label: "فاکتور" },
+  collection: { icon: "💰", label: "وصول" },
+  complaint: { icon: "⚠️", label: "شکایت" },
+  crm: { icon: "💬", label: "تماس CRM" },
+  offer: { icon: "🏷️", label: "آفر" },
+  dev_request: { icon: "🔬", label: "درخواست توسعه" },
+};
 
 /**
  * Customer-list time machine: the data history cut into 10 equal-volume slices.
@@ -319,6 +329,7 @@ export function ExplorePage() {
   const [q, setQ] = useState("");
   const [seg, setSeg] = useState("");
   const [status, setStatus] = useState("");
+  const [kind, setKind] = useState("");
   const [sort, setSort] = useState<SortKey>("revenue");
   const [asc, setAsc] = useState(false);
 
@@ -359,6 +370,7 @@ export function ExplorePage() {
         (!asOf || r.sales_lines > 0) &&
         (!seg || r.segment === seg) &&
         (!status || r.status === status) &&
+        (!kind || r.last_event_kind === kind) &&
         (!needle ||
           [r.customer_id, r.segment, r.status, r.location_id, r.sales_rep_id]
             .some((v) => String(v ?? "").toLowerCase().includes(needle))),
@@ -370,7 +382,7 @@ export function ExplorePage() {
       if (typeof x === "number" && typeof y === "number") return dir * (y - x);
       return dir * String(y ?? "").localeCompare(String(x ?? ""));
     });
-  }, [rows, asOf, q, seg, status, sort, asc]);
+  }, [rows, asOf, q, seg, status, kind, sort, asc]);
 
   function onSort(key: SortKey) {
     if (key === sort) setAsc((a) => !a);
@@ -394,6 +406,7 @@ export function ExplorePage() {
     { key: "offers", label: "آفر", num: true },
     { key: "sow_months", label: "ماه SOW", num: true },
     { key: "last_sale", label: "آخرین فروش", num: true },
+    { key: "last_event", label: "آخرین تماس", num: true },
   ];
 
   return (
@@ -427,6 +440,17 @@ export function ExplorePage() {
           <option value="">وضعیت: همه</option>
           {statuses.map((s) => (
             <option key={s} value={s}>{s}</option>
+          ))}
+        </select>
+        <select
+          className="xp-filter"
+          value={kind}
+          onChange={(e) => setKind(e.target.value)}
+          aria-label="نوع آخرین تماس"
+        >
+          <option value="">آخرین تماس: همه</option>
+          {Object.entries(LAST_KIND).map(([k, m]) => (
+            <option key={k} value={k}>{m.icon} {m.label}</option>
           ))}
         </select>
         <span className="xp-toolbar-count">{num(view.length)} از {num(rows.length)} مشتری</span>
@@ -472,6 +496,19 @@ export function ExplorePage() {
                 <td className="num">{num(r.offers)}</td>
                 <td className="num">{num(r.sow_months)}</td>
                 <td className="num mono">{val(r.last_sale)}</td>
+                <td className="num mono">
+                  {r.last_event ? (
+                    <span
+                      className="xp-last"
+                      title={LAST_KIND[r.last_event_kind ?? ""]?.label ?? val(r.last_event_kind)}
+                    >
+                      <i>{LAST_KIND[r.last_event_kind ?? ""]?.icon ?? "•"}</i>
+                      {jalali(r.last_event)}
+                    </span>
+                  ) : (
+                    "—"
+                  )}
+                </td>
                 <td>
                   {r.rfm_segment ? (
                     <Badge tone={SEG_TONE[r.rfm_segment] ?? "warn"}>{r.rfm_segment}</Badge>
@@ -770,9 +807,29 @@ type Ev = {
   more?: [string, string][];
   /** long free text at the bottom of the popover */
   note?: string;
+  /** set on invoice rows — lets the popover open the full line-item sheet */
+  invoice?: ExploreInvoice;
 };
 
 const money = (v: unknown) => num(Number(v) || 0);
+
+/** "۲ سال و ۷ ماه" between two ISO dates — same span in either calendar. */
+function spanText(a: string, b: string): string | null {
+  const x = new Date(a);
+  const y = new Date(b);
+  if (Number.isNaN(x.valueOf()) || Number.isNaN(y.valueOf()) || y < x) return null;
+  // UTC getters: "YYYY-MM-DD" parses as UTC midnight, and reading it back in a
+  // timezone behind UTC would slide the span by a day — jalali() does the same
+  let months =
+    (y.getUTCFullYear() - x.getUTCFullYear()) * 12 + (y.getUTCMonth() - x.getUTCMonth());
+  if (y.getUTCDate() < x.getUTCDate()) months -= 1;
+  if (months < 1) return "کمتر از یک ماه";
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  if (years === 0) return `${num(rest)} ماه`;
+  if (rest === 0) return `${num(years)} سال`;
+  return `${num(years)} سال و ${num(rest)} ماه`;
+}
 
 function daysBetween(a: string, b: string): number | null {
   const x = Date.parse(a);
@@ -862,6 +919,7 @@ function buildHistory(d: ExploreBundle): Ev[] {
     push(i.invoice_date, {
       id: `inv:${i.invoice_no}`,
       kind: "sale",
+      invoice: i,
       head: `فاکتور ${i.invoice_no} — ${money(i.total_amount)}`,
       body: `${num(i.line_count)} خط · ${num(i.quantity, 1)} kg`,
       chips,
@@ -1309,6 +1367,10 @@ function buildContext(rows: ContextEvent[], ix: HistoryIndex): Ev[] {
 
 const HT_PAGE = 60;
 
+// the two markers are jump targets too, so they need anchors like any row
+const MARK_START = "mark:start";
+const MARK_END = "mark:end";
+
 /** One row of the graph. Lane decides which rail its dot sits on. */
 function EvRow({
   ev,
@@ -1317,6 +1379,7 @@ function EvRow({
   flash,
   onOpen,
   onJump,
+  onInvoice,
 }: {
   ev: Ev;
   id: string;
@@ -1324,6 +1387,7 @@ function EvRow({
   flash: boolean;
   onOpen: (id: string | null) => void;
   onJump: (to: string) => void;
+  onInvoice: (inv: ExploreInvoice) => void;
 }) {
   const lane = EV_META[ev.kind].lane;
   return (
@@ -1386,6 +1450,15 @@ function EvRow({
               </Fragment>
             ))}
           </dl>
+          {ev.invoice && (
+            <button
+              type="button"
+              className="xp-ht-pop-open"
+              onClick={() => onInvoice(ev.invoice!)}
+            >
+              🧾 اقلام فاکتور — {num(ev.invoice.lines.length)} خط فروش
+            </button>
+          )}
           {ev.links && ev.links.length > 0 && (
             <div className="xp-ht-pop-links">
               <b>رویدادهای مرتبط</b>
@@ -1408,13 +1481,21 @@ const EvStream = forwardRef<HTMLOListElement, {
   events: Ev[];
   /** Relationship_Start_Date — drawn as the green marker the history grows from */
   start?: string | null;
+  /** newest event across the *unfiltered* history — where the record stops */
+  end?: string | null;
+  /** Customer_Status: an explicitly inactive customer gets the red marker */
+  idle?: boolean;
   /** whether `events` is the whole filtered set, or a paged slice of it */
   complete: boolean;
   open: string | null;
   flash: string | null;
   onOpen: (id: string | null) => void;
   onJump: (to: string) => void;
-}>(function EvStream({ events, start, complete, open, flash, onOpen, onJump }, ref) {
+  onInvoice: (inv: ExploreInvoice) => void;
+}>(function EvStream(
+  { events, start, end, idle, complete, open, flash, onOpen, onJump, onInvoice },
+  ref,
+) {
   // group consecutive events by Jalali month, since that is what the row shows
   const groups: { month: string; label: string; items: [Ev, string][] }[] = [];
   events.forEach((e, i) => {
@@ -1447,8 +1528,25 @@ const EvStream = forwardRef<HTMLOListElement, {
       older = groups.slice(atGroup).reduce((n, g) => n + g.items.length, 0) - atItem;
     }
   }
+  const span = from && end ? spanText(from, end) : null;
+  const endMarker = end && (
+    <li
+      data-ev={MARK_END}
+      className={`xp-ht-month is-mark is-end${idle ? " is-idle" : ""}${flash === MARK_END ? " flash" : ""}`}
+    >
+      <span className="xp-ht-month-label">
+        <b>{idle ? "⛔ پایان همکاری" : "⏳ آخرین فعالیت"}</b>
+        <span className="mono">{jalali(end)}</span>
+        {span && <span>{span} همکاری</span>}
+      </span>
+    </li>
+  );
+
   const marker = from && (
-    <li className="xp-ht-month is-start">
+    <li
+      data-ev={MARK_START}
+      className={`xp-ht-month is-mark is-start${flash === MARK_START ? " flash" : ""}`}
+    >
       <span className="xp-ht-month-label">
         <b>🌱 آغاز همکاری</b>
         <span className="mono">{jalali(from)}</span>
@@ -1463,6 +1561,7 @@ const EvStream = forwardRef<HTMLOListElement, {
       <i className="xp-ht-rail is-plant" aria-hidden="true" />
       <i className="xp-ht-rail is-main" aria-hidden="true" />
       <i className="xp-ht-rail is-market" aria-hidden="true" />
+      {endMarker}
       {groups.map((g, gi) => (
         <Fragment key={g.month}>
           <li className="xp-ht-month">
@@ -1481,6 +1580,7 @@ const EvStream = forwardRef<HTMLOListElement, {
                 flash={flash === e.id}
                 onOpen={onOpen}
                 onJump={onJump}
+                onInvoice={onInvoice}
               />
             </Fragment>
           ))}
@@ -1517,11 +1617,24 @@ function useFlash() {
 }
 
 /** Vertical, colour-coded, three-lane stream of everything that ever happened. */
-function HistoryTimeline({ events, start }: { events: Ev[]; start?: string | null }) {
+function HistoryTimeline({
+  events,
+  start,
+  status,
+  complaintById,
+}: {
+  events: Ev[];
+  start?: string | null;
+  status?: string | null;
+  complaintById: Map<string, ExploreComplaint>;
+}) {
   const [shown, setShown] = useState(HT_PAGE);
   const [open, setOpen] = useState<string | null>(null);
   const [off, setOff] = useState<Set<EvKind>>(new Set());
   const [full, setFull] = useState(false);
+  const closeFull = useCallback(() => setFull(false), []);
+  const [invoice, setInvoice] = useState<ExploreInvoice | null>(null);
+  const closeInvoice = useCallback(() => setInvoice(null), []);
   const stream = useRef<HTMLOListElement>(null);
   const pending = useRef<string | null>(null);
   const { flash, fire } = useFlash();
@@ -1545,12 +1658,22 @@ function HistoryTimeline({ events, start }: { events: Ev[]; start?: string | nul
     return c;
   }, [events]);
   const kept = useMemo(() => events.filter((e) => !off.has(e.kind)), [events, off]);
+  // from the whole history, not the filtered view — hiding a kind must not
+  // move where this customer's record actually stops
+  const end = events[0]?.date ?? null;
+  const idle = status === "غیرفعال";
 
   // a link can point past the paging cut-off — render that far, then scroll
   function jump(to: string) {
     setOpen(null);
     if (scrollToRow(stream.current, to)) {
       fire(to);
+      return;
+    }
+    if (to === MARK_START) {
+      // it only draws once the whole stream is on screen, so get there first
+      pending.current = to;
+      setShown(kept.length);
       return;
     }
     const idx = kept.findIndex((e) => e.id === to);
@@ -1576,7 +1699,9 @@ function HistoryTimeline({ events, start }: { events: Ev[]; start?: string | nul
     setOpen(null);
   }
 
-  const legend = (
+  // a function, not a node: the modal renders the same legend but must scroll
+  // its own stream, not the one behind it
+  const legend = (onJump: (to: string) => void) => (
     <div className="xp-ht-legend">
       {(["main", "plant", "market"] as Lane[]).map((lane) => {
         const kinds = EV_ORDER.filter((k) => EV_META[k].lane === lane && counts.has(k));
@@ -1601,12 +1726,37 @@ function HistoryTimeline({ events, start }: { events: Ev[]; start?: string | nul
           </span>
         );
       })}
+      {(start || end) && (
+        <span className="xp-ht-lane-group is-marks">
+          <b className="xp-ht-lane-name">🔖 پرش</b>
+          {end && (
+            <button
+              type="button"
+              className={`xp-ht-key is-mark is-end${idle ? " is-idle" : ""}`}
+              onClick={() => onJump(MARK_END)}
+              title={`پرش به ${jalali(end)}`}
+            >
+              {idle ? "⛔ پایان همکاری" : "⏳ آخرین فعالیت"}
+            </button>
+          )}
+          {start && (
+            <button
+              type="button"
+              className="xp-ht-key is-mark is-start"
+              onClick={() => onJump(MARK_START)}
+              title={`پرش به ${jalali(start)}`}
+            >
+              🌱 آغاز همکاری
+            </button>
+          )}
+        </span>
+      )}
     </div>
   );
 
   return (
     <>
-      {legend}
+      {legend(jump)}
       <div className="xp-ht-bar-row">
         <span className="xp-ht-hint">
           خط وسط این مشتری است · شاخه‌ها اتفاق‌های کارخانه و بازار · روی هر ردیف بزنید
@@ -1627,11 +1777,14 @@ function HistoryTimeline({ events, start }: { events: Ev[]; start?: string | nul
         ref={stream}
         events={kept.slice(0, shown)}
         start={start}
+        end={end}
+        idle={idle}
         complete={kept.length <= shown}
         open={open}
         flash={flash}
         onOpen={setOpen}
         onJump={jump}
+        onInvoice={setInvoice}
       />
       {kept.length > shown && (
         <button type="button" className="xp-more" onClick={() => setShown((n) => n + HT_PAGE * 4)}>
@@ -1639,9 +1792,63 @@ function HistoryTimeline({ events, start }: { events: Ev[]; start?: string | nul
         </button>
       )}
       {full && (
-        <TimelineModal events={kept} start={start} legend={legend} onClose={() => setFull(false)} />
+        <TimelineModal
+          events={kept}
+          start={start}
+          end={end}
+          idle={idle}
+          legend={legend}
+          onInvoice={setInvoice}
+          paused={invoice != null}
+          onClose={closeFull}
+        />
+      )}
+      {invoice && (
+        <InvoiceModal inv={invoice} complaintById={complaintById} onClose={closeInvoice} />
       )}
     </>
+  );
+}
+
+/** Full line-item view of one invoice, stacked over whatever opened it. */
+function InvoiceModal({
+  inv,
+  complaintById,
+  onClose,
+}: {
+  inv: ExploreInvoice;
+  complaintById: Map<string, ExploreComplaint>;
+  onClose: () => void;
+}) {
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && latest.current();
+    document.addEventListener("keydown", esc);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", esc);
+      document.body.style.overflow = prev;
+    };
+  }, []);
+
+  return (
+    <div className="xp-inv-modal" onPointerDown={onClose}>
+      <div className="xp-inv-sheet" onPointerDown={(e) => e.stopPropagation()}>
+        <header className="xp-ht-sheet-head">
+          <h3>🧾 فاکتور <span className="mono">{inv.invoice_no}</span></h3>
+          <span className="xp-ht-sheet-count mono">{jalali(inv.invoice_date)}</span>
+          <Badge tone={PAY_TONE[inv.payment_status]}>{PAY_LABEL[inv.payment_status]}</Badge>
+          <button type="button" className="xp-ht-close" onClick={onClose} aria-label="بستن">
+            ✕
+          </button>
+        </header>
+        <div className="xp-inv-body">
+          <InvoiceDetail inv={inv} complaintById={complaintById} />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -1652,12 +1859,21 @@ const ZOOM_MAX = 2.4;
 function TimelineModal({
   events,
   start,
+  end,
+  idle,
   legend,
+  onInvoice,
+  paused,
   onClose,
 }: {
   events: Ev[];
   start?: string | null;
-  legend: ReactNode;
+  end?: string | null;
+  idle?: boolean;
+  legend: (onJump: (to: string) => void) => ReactNode;
+  onInvoice: (inv: ExploreInvoice) => void;
+  /** an invoice sheet is stacked on top — let it own Esc and the backdrop */
+  paused?: boolean;
   onClose: () => void;
 }) {
   const [zoom, setZoom] = useState(1);
@@ -1666,8 +1882,21 @@ function TimelineModal({
   const stream = useRef<HTMLOListElement>(null);
   const { flash, fire } = useFlash();
 
+  // These run once, for the sheet's whole life. They must NOT depend on props
+  // or state: the cleanup exits the browser's fullscreen, so re-running it on
+  // every render would drop out of fullscreen the moment you touch a filter.
+  // The listeners read the current values through refs instead.
+  const latest = useRef({ open, onClose, paused });
+  latest.current = { open, onClose, paused };
+
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && (open ? setOpen(null) : onClose());
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const { open: isOpen, onClose: close, paused: stacked } = latest.current;
+      if (stacked) return;
+      if (isOpen) setOpen(null);
+      else close();
+    };
     document.addEventListener("keydown", esc);
     // React attaches wheel passively, so preventDefault needs a native listener
     const el = scroll.current;
@@ -1680,24 +1909,19 @@ function TimelineModal({
     // the page behind must not scroll while the modal owns the screen
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", esc);
-      el?.removeEventListener("wheel", wheel);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose, open]);
-
-  // Esc in native fullscreen is swallowed by the browser, so close on exit too
-  useEffect(() => {
+    // Esc in native fullscreen is swallowed by the browser, so close on exit too
     const leave = () => {
-      if (!document.fullscreenElement) onClose();
+      if (!document.fullscreenElement) latest.current.onClose();
     };
     document.addEventListener("fullscreenchange", leave);
     return () => {
+      document.removeEventListener("keydown", esc);
       document.removeEventListener("fullscreenchange", leave);
+      el?.removeEventListener("wheel", wheel);
+      document.body.style.overflow = prev;
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     };
-  }, [onClose]);
+  }, []);
 
   function jump(to: string) {
     setOpen(null);
@@ -1705,7 +1929,7 @@ function TimelineModal({
   }
 
   return (
-    <div className="xp-ht-modal" onPointerDown={onClose}>
+    <div className="xp-ht-modal" onPointerDown={() => !paused && onClose()}>
       {/* rows stop their own pointerdown, so anything else in here is "outside" */}
       <div
         className="xp-ht-sheet"
@@ -1725,18 +1949,21 @@ function TimelineModal({
           </div>
           <button type="button" className="xp-ht-close" onClick={onClose} aria-label="بستن">✕</button>
         </header>
-        <div className="xp-ht-sheet-legend">{legend}</div>
+        <div className="xp-ht-sheet-legend">{legend(jump)}</div>
         <div className="xp-ht-sheet-body" ref={scroll}>
           <div style={{ zoom }}>
             <EvStream
               ref={stream}
               events={events}
               start={start}
+              end={end}
+              idle={idle}
               complete
               open={open}
               flash={flash}
               onOpen={setOpen}
               onJump={jump}
+              onInvoice={onInvoice}
             />
           </div>
         </div>
@@ -2607,7 +2834,12 @@ export function ExploreCustomerPage() {
         sub="سه خط موازی: این مشتری، کارخانه، بازار — از تازه‌ترین به قدیمی‌ترین"
         count={history.length}
       >
-        <HistoryTimeline events={history} start={c["Relationship_Start_Date"] as string | null} />
+        <HistoryTimeline
+          events={history}
+          start={c["Relationship_Start_Date"] as string | null}
+          status={c["Customer_Status"] as string | null}
+          complaintById={complaintById}
+        />
       </Section>
 
       <Section title="رکورد خام مشتری" count={Object.keys(c).length}>

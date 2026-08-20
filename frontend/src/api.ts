@@ -274,6 +274,9 @@ export type ExploreIndexRow = {
   kg: number;
   first_sale: string | null;
   last_sale: string | null;
+  /** newest touchpoint of any kind, and which kind it was */
+  last_event: string | null;
+  last_event_kind: string | null;
   invoices: number;
   collections: number;
   complaints: number;
