@@ -13,6 +13,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -384,6 +385,13 @@ export function ExplorePage() {
     });
   }, [rows, asOf, q, seg, status, kind, sort, asc]);
 
+  // scale the revenue bars to the filtered view, not the whole book: after a
+  // segment filter the remaining rows should still spread across the track
+  const maxRevenue = useMemo(
+    () => Math.max(0, ...view.map((r) => r.revenue ?? 0)),
+    [view],
+  );
+
   function onSort(key: SortKey) {
     if (key === sort) setAsc((a) => !a);
     else {
@@ -489,7 +497,16 @@ export function ExplorePage() {
                 </td>
                 <td className="num">{num(r.sales_lines)}</td>
                 <td className="num">{num(r.invoices)}</td>
-                <td className="num">{num(r.revenue)}</td>
+                <td
+                  className="num xp-bar-cell"
+                  style={
+                    maxRevenue > 0
+                      ? ({ "--bar": `${((r.revenue ?? 0) / maxRevenue) * 100}%` } as CSSProperties)
+                      : undefined
+                  }
+                >
+                  {num(r.revenue)}
+                </td>
                 <td className="num">{num(r.kg)}</td>
                 <td className="num">{num(r.complaints)}</td>
                 <td className="num">{num(r.crm)}</td>
@@ -2418,6 +2435,83 @@ const SEG_CLASS: Record<string, string> = {
   "راکد": "dormant",
 };
 
+/**
+ * The R / FM cut each segment stands on, mirroring `_segment` in
+ * backend/metrics.py. The server owns the label; this only spells out the
+ * threshold that label implies, so the badge stops being a black box.
+ */
+const SEG_RULE: Record<string, string> = {
+  "طلایی": "تازگی 4+ و میانگین بسامد/ارزش 4+",
+  "وفادار": "تازگی 3+ و میانگین بسامد/ارزش 3+",
+  "امیدبخش": "تازگی 4+ ولی بسامد/ارزش هنوز پایین‌تر",
+  "در خطر ریزش (باارزش)": "تازگی 2 یا کمتر، ولی بسامد/ارزش 4+",
+  "راکد": "تازگی 2 یا کمتر و بسامد/ارزش 2 یا کمتر",
+  "نیازمند توجه": "در هیچ‌کدام از بازه‌های بالا نمی‌افتد",
+};
+
+/**
+ * One customer value against its segment median, as a bullet bar. The median
+ * sits at the midpoint of the track, so the fill reads directly as a multiple
+ * of it. `up` says which way is good — delay and complaints have to read red
+ * when they run high, not green.
+ */
+function Compare({
+  label,
+  value,
+  median,
+  fmt,
+  up,
+}: {
+  label: string;
+  value: number | null | undefined;
+  median: number | null | undefined;
+  fmt: (v: number | null | undefined) => string;
+  up: boolean;
+}) {
+  // A zero median is not "unknown". A customer with complaints where the median
+  // customer has none is the sharpest signal on the page — it must not render as
+  // a blank neutral track, which is what dividing by zero used to give.
+  const ratio =
+    value == null || median == null
+      ? null
+      : median === 0
+        ? value === 0
+          ? 1
+          : Infinity
+        : value / median;
+  const better = ratio == null ? null : up ? ratio >= 1 : ratio <= 1;
+  const fill = ratio == null ? 0 : Math.min(1, Math.max(0, ratio / 2)) * 100;
+  const tone = better == null ? "" : better ? " is-good" : " is-bad";
+  const rel =
+    ratio == null
+      ? null
+      : !Number.isFinite(ratio)
+        ? "میانه صفر است"
+        : ratio >= 1
+          ? `${trim(ratio)}× میانه`
+          : `${pct(ratio, 0)} میانه`;
+  return (
+    <div className="xp-cmp">
+      <div className="xp-cmp-head">
+        <span className="xp-cmp-label">{label}</span>
+        <span className={`xp-cmp-val${tone}`}>{fmt(value)}</span>
+      </div>
+      <div
+        className="xp-cmp-track"
+        role="img"
+        aria-label={`${fmt(value)} در برابر میانه ${fmt(median)}`}
+      >
+        <i className={`xp-cmp-fill${tone}`} style={{ width: `${fill}%` }} />
+        <span className="xp-cmp-tick" />
+      </div>
+      <span className="xp-cmp-foot">
+        <span>میانه سگمنت {fmt(median)}</span>
+        {rel && <b className={tone.trim()}>{rel}</b>}
+      </span>
+    </div>
+  );
+}
+
 function pct(v: number | null | undefined, digits = 1): string {
   if (v == null || Number.isNaN(v)) return "—";
   return `${(v * 100).toFixed(digits)}%`;
@@ -2466,6 +2560,15 @@ function MetricsPanel({ m, monthly }: { m: ExploreMetrics; monthly: MonthlyPoint
         )}
         <span className="xp-metrics-ref">مرجع تازگی: {m.reference_date}</span>
       </div>
+
+      {seg && (
+        <p className="xp-seg-why">
+          <b>چرا {seg}؟</b> تازگی <b>{num(m.rfm.r_score)}</b> و میانگین بسامد/ارزش{" "}
+          <b>{trim(((m.rfm.f_score ?? 0) + (m.rfm.m_score ?? 0)) / 2)}</b> از 5 —{" "}
+          {SEG_RULE[seg] ?? "قاعده‌ی این سگمنت ثبت نشده"}. هر سه امتیاز پنجک نسبی بین
+          همه‌ی مشتریان‌اند، نه آستانه‌ی مطلق.
+        </p>
+      )}
 
       {monthly.length > 1 && (
         <div className="xp-sparks">
@@ -2540,16 +2643,35 @@ function MetricsPanel({ m, monthly }: { m: ExploreMetrics; monthly: MonthlyPoint
           <MRow label="رقیب اصلی" value={m.market.main_competitor ?? "—"} />
         </MGroup>
 
-        {b && (
-          <MGroup title={`در برابر میانه سگمنت ${b.segment}`}>
-            <MRow label="حاشیه سود" value={`${pct(m.value.margin_pct)} / ${pct(b.margin_pct_median)}`} />
-            <MRow label="تأخیر وصول" value={`${num(m.payment.avg_delay_days, 1)} / ${num(b.avg_delay_median, 1)} روز`} />
-            <MRow label="شکایت در ۱۰۰ فاکتور" value={`${num(m.quality.complaints_per_100_inv, 1)} / ${num(b.complaints_per_100_median, 1)}`} />
-            <MRow label="میانگین فاکتور (AOV)" value={`${num(m.value.aov)} / ${num(b.aov_median)}`} />
-            <MRow label="سهم سبد میانگین" value={`${pct(m.market.sow_avg_pct)} / ${pct(b.sow_avg_median)}`} />
-          </MGroup>
-        )}
       </div>
+
+      {b && (
+        <div className="xp-cmps">
+          <h3 className="xp-cmps-title">
+            در برابر میانه سگمنت {b.segment}
+            <span>سبز = بهتر از میانه · نقطه‌ی وسط خط، خودِ میانه است</span>
+          </h3>
+          <div className="xp-cmp-grid">
+            <Compare label="حاشیه سود" value={m.value.margin_pct} median={b.margin_pct_median} fmt={(v) => pct(v)} up />
+            <Compare label="میانگین فاکتور (AOV)" value={m.value.aov} median={b.aov_median} fmt={(v) => num(v)} up />
+            <Compare label="سهم سبد میانگین" value={m.market.sow_avg_pct} median={b.sow_avg_median} fmt={(v) => pct(v)} up />
+            <Compare
+              label="تأخیر وصول"
+              value={m.payment.avg_delay_days}
+              median={b.avg_delay_median}
+              fmt={(v) => (v == null ? "—" : `${num(v, 1)} روز`)}
+              up={false}
+            />
+            <Compare
+              label="شکایت در ۱۰۰ فاکتور"
+              value={m.quality.complaints_per_100_inv}
+              median={b.complaints_per_100_median}
+              fmt={(v) => num(v, 1)}
+              up={false}
+            />
+          </div>
+        </div>
+      )}
       <p className="xp-note">
         امتیازهای RFM پنجک نسبی بین همه مشتریان‌اند. CLV تاریخی است، نه پیش‌بینی. هزینه: واقعی و در نبود
         آن برآورد ماهانه. <b>توجه:</b> تاریخ مرجع {m.reference_date} است. داده‌ها ساختگی هستند.

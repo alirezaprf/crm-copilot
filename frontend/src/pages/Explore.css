@@ -411,6 +411,18 @@
   color: var(--ink-faint);
 }
 
+/* Six date labels need ~384px and the strip is 295px on a phone, so the last
+   one — the end of the axis, the label that matters most — was being clipped.
+   Drop two interior ticks. The compound :nth-last-child guards make these fire
+   only on a full six-tick axis; a short history renders fewer and keeps them
+   all, and either way both ends survive. */
+@media (max-width: 720px) {
+  .xp-tm-axis span:nth-child(2):nth-last-child(5),
+  .xp-tm-axis span:nth-child(5):nth-last-child(2) {
+    display: none;
+  }
+}
+
 /* tick labels: ends hug the track, middles centre on their position */
 .xp-tm-axis span {
   position: relative;
@@ -613,6 +625,126 @@
   background: var(--accent);
   border-color: var(--accent);
 }
+
+/* ── why this segment ─────────────────────────────────────────────── */
+
+.xp-seg-why {
+  margin: 0 0 0.9rem;
+  padding: 0.5rem 0.7rem;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--surface-hi);
+  border-radius: 0 6px 6px 0;
+  font-size: 0.72rem;
+  line-height: 1.75;
+  color: var(--ink-dim);
+  max-width: 78ch;
+}
+
+.xp-seg-why b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* ── customer vs segment median ───────────────────────────────────── */
+
+.xp-cmps {
+  margin-block-start: 1rem;
+  padding-block-start: 0.9rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.xp-cmps-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin: 0 0 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.xp-cmps-title span {
+  font-size: 0.66rem;
+  font-weight: 400;
+  color: var(--ink-faint);
+}
+
+.xp-cmp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.7rem 1.1rem;
+}
+
+.xp-cmp-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-end: 0.25rem;
+}
+
+.xp-cmp-label {
+  font-size: 0.7rem;
+  color: var(--ink-dim);
+}
+
+.xp-cmp-val {
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.xp-cmp-val.is-good { color: var(--success); }
+.xp-cmp-val.is-bad  { color: var(--risk); }
+
+.xp-cmp-track {
+  position: relative;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+/* grows from the inline-start, so it reads the same way the page does */
+.xp-cmp-fill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: 4px;
+  background: var(--ink-faint);
+}
+
+.xp-cmp-fill.is-good { background: var(--success); }
+.xp-cmp-fill.is-bad  { background: var(--risk); }
+
+/* the median itself — the midpoint the fill is measured against */
+.xp-cmp-tick {
+  position: absolute;
+  inset-block: -1px;
+  inset-inline-start: 50%;
+  width: 2px;
+  background: var(--ink);
+  opacity: 0.55;
+}
+
+.xp-cmp-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-block-start: 0.25rem;
+  font-size: 0.65rem;
+  color: var(--ink-faint);
+}
+
+.xp-cmp-foot b {
+  font-weight: 700;
+  color: var(--ink-dim);
+}
+
+.xp-cmp-foot b.is-good { color: var(--success); }
+.xp-cmp-foot b.is-bad  { color: var(--risk); }
 
 .xp-mgrid {
   display: grid;
@@ -2136,4 +2268,18 @@ a.xp-tm-event {
     border-radius: 0;
     border: 0;
   }
+}
+
+/* ── revenue magnitude in the customer list ───────────────────────── */
+
+/* A gradient, not a pseudo-element: the number keeps painting over it with no
+   stacking to reason about, and the row's hover colour still shows through the
+   transparent half. Gradients have no logical direction, hence the dir flip. */
+.xp-bar-cell {
+  background-image: linear-gradient(to right, var(--accent-dim) var(--bar, 0%), transparent 0);
+  background-repeat: no-repeat;
+}
+
+[dir="rtl"] .xp-bar-cell {
+  background-image: linear-gradient(to left, var(--accent-dim) var(--bar, 0%), transparent 0);
 }
