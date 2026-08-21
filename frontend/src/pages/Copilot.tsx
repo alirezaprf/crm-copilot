@@ -88,7 +88,25 @@ function ToolTraceAccordion({ traces }: { traces: ToolTrace[] }) {
   );
 }
 
-type BubbleMsg = ChatMessage & { traces?: ToolTrace[] };
+function ReasoningAccordion({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  if (!text) return null;
+  return (
+    <div className="tool-trace">
+      <button
+        type="button"
+        className="tool-trace-toggle"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span>{open ? "▲" : "▼"}</span>
+        {L.copilotReasoningLabel}
+      </button>
+      {open && <div className="tool-trace-body copilot-reasoning">{text}</div>}
+    </div>
+  );
+}
+
+type BubbleMsg = ChatMessage & { traces?: ToolTrace[]; reasoning?: string };
 
 const STARTERS = [
   "وضعیت مشتری C_DEMO01 چیست؟",
@@ -131,7 +149,12 @@ export function CopilotPage() {
       );
       setMessages([
         ...nextMessages,
-        { role: "assistant", content: res.content, traces: res.tool_traces },
+        {
+          role: "assistant",
+          content: res.content,
+          traces: res.tool_traces,
+          reasoning: res.reasoning,
+        },
       ]);
     } catch (e) {
       setError(L.copilotError);
@@ -196,6 +219,9 @@ export function CopilotPage() {
                 msg.content
               )}
             </div>
+            {msg.role === "assistant" && msg.reasoning && (
+              <ReasoningAccordion text={msg.reasoning} />
+            )}
             {msg.role === "assistant" && msg.traces && (
               <ToolTraceAccordion traces={msg.traces} />
             )}

@@ -400,8 +400,10 @@ def _llm_theme_map(titles: list[tuple[str, int]], dev_types: list[str]) -> tuple
     import json as _json
     import os
 
+    import llm
+
     api_key = os.environ.get("OPENAI_API_KEY", "")
-    model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
+    model = llm.model()
     key = _voc_cache_key(titles, model)
 
     if VOC_CACHE.exists():
@@ -415,14 +417,7 @@ def _llm_theme_map(titles: list[tuple[str, int]], dev_types: list[str]) -> tuple
     if not api_key:
         return {}, {}, None
     try:
-        from openai import OpenAI
-
-        client = OpenAI(
-            api_key=api_key,
-            base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
-            timeout=45,
-        )
-        model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
+        client = llm.client(timeout=45)
         listing = "\n".join(f"- {t} ({n})" for t, n in titles)
         prompt = (
             "این عنوان‌های شکایت مشتریان یک کارخانه نخ POY/DTY است (با تعداد تکرار). "
@@ -438,6 +433,7 @@ def _llm_theme_map(titles: list[tuple[str, int]], dev_types: list[str]) -> tuple
             messages=[{"role": "user", "content": prompt}],
             response_format={"type": "json_object"},
             temperature=0,
+            extra_body=llm.extra_body(),
         )
         data = _json.loads(resp.choices[0].message.content)
         themes = {str(k): str(v) for k, v in (data.get("themes") or {}).items()}

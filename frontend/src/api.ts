@@ -181,6 +181,8 @@ export type ChatResponse = {
   role: "assistant";
   content: string;
   tool_traces: ToolTrace[];
+  /** Model thinking — empty unless OPENAI_REASONING_EFFORT is set. */
+  reasoning?: string;
 };
 
 export async function postCopilotChat(messages: ChatMessage[], asOf?: string | null): Promise<ChatResponse> {

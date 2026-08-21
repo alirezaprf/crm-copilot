@@ -221,6 +221,15 @@
   color: var(--ink);
 }
 
+.copilot-reasoning {
+  font-size: 0.76rem;
+  line-height: 1.7;
+  color: var(--ink-dim);
+  white-space: pre-wrap;
+  max-height: 18rem;
+  overflow-y: auto;
+}
+
 /* Thinking indicator */
 .copilot-thinking {
   align-self: flex-start;

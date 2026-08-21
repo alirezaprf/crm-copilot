@@ -68,6 +68,7 @@ export const L = {
   copilotSend: "ارسال",
   copilotThinking: "در حال پردازش…",
   copilotTraceLabel: "ابزارهای استفاده‌شده",
+  copilotReasoningLabel: "استدلال مدل",
   copilotError: "خطا در پردازش. دوباره تلاش کن.",
   copilotEmpty: "هیچ پیامی نیست. از دکمه‌های پیشنهادی شروع کن.",
   lotRadar: "رادار لات",

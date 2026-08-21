@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import json
-import os
 from typing import Any
 
-from openai import OpenAI
+import llm
 
 # ---------------------------------------------------------------------------
 # Tool schemas
@@ -214,16 +213,15 @@ def dispatch_tool(name: str, args: dict, engine: Any, as_of: str | None = None) 
 
 def chat(messages: list[dict], engine: Any, max_rounds: int = 5, as_of: str | None = None) -> dict:
     """Run the tool-calling loop and return the final assistant response."""
-    api_key = os.environ.get("OPENAI_API_KEY", "")
-    base_url = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
-    model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
-
-    client = OpenAI(api_key=api_key, base_url=base_url)
+    client = llm.client()
+    model = llm.model()
+    extra_body = llm.extra_body()
 
     # Build message list with system prompt
     full_messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}] + list(messages)
 
     tool_traces: list[dict] = []
+    reasoning: list[str] = []
 
     for _ in range(max_rounds):
         response = client.chat.completions.create(
@@ -231,8 +229,15 @@ def chat(messages: list[dict], engine: Any, max_rounds: int = 5, as_of: str | No
             messages=full_messages,
             tools=TOOLS,
             tool_choice="auto",
+            extra_body=extra_body,
         )
         msg = response.choices[0].message
+
+        # Reasoning text is present only when OPENAI_REASONING_EFFORT is set and
+        # the model supports it — collect it across rounds for the trace panel.
+        thought = getattr(msg, "reasoning", None)
+        if thought:
+            reasoning.append(thought)
 
         # No tool calls → done
         if not msg.tool_calls:
@@ -240,15 +245,20 @@ def chat(messages: list[dict], engine: Any, max_rounds: int = 5, as_of: str | No
                 "role": "assistant",
                 "content": msg.content or "",
                 "tool_traces": tool_traces,
+                "reasoning": "\n\n".join(reasoning),
             }
 
         # Append assistant message with tool_calls (minimal dict avoids null fields
-        # that some providers reject, e.g. function_call: null alongside tool_calls)
+        # that some providers reject, e.g. function_call: null alongside tool_calls).
+        # reasoning_details is echoed back untouched — reasoning models refuse a
+        # tool result whose thinking blocks went missing.
+        details = getattr(msg, "reasoning_details", None)
         full_messages.append(
             {
                 "role": "assistant",
                 "content": msg.content,
                 "tool_calls": [tc.model_dump() for tc in msg.tool_calls],
+                **({"reasoning_details": details} if details else {}),
             }
         )
 
@@ -276,9 +286,14 @@ def chat(messages: list[dict], engine: Any, max_rounds: int = 5, as_of: str | No
         model=model,
         messages=full_messages,
         tool_choice="none",
+        extra_body=extra_body,
     )
+    final = response.choices[0].message
+    if getattr(final, "reasoning", None):
+        reasoning.append(final.reasoning)
     return {
         "role": "assistant",
-        "content": response.choices[0].message.content or "",
+        "content": final.content or "",
         "tool_traces": tool_traces,
+        "reasoning": "\n\n".join(reasoning),
     }
