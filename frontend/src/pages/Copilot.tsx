@@ -6,7 +6,26 @@ import { L } from "../labels";
 import { useAsOf } from "../AsOfContext";
 import "./Copilot.css";
 
-const CHIP_RE = /\[(C_[0-9]+|CMP-[0-9]+|LOT-[0-9-]+|OFF-[0-9]+)\]/g;
+const CHIP_RE = /\[((?:C|T|P)_[A-Za-z0-9_]+|(?:CMP|LOT|OFF|PDR|COL|REP)-[A-Za-z0-9-]+)\]/g;
+
+const CHIP_KIND: Record<string, string> = {
+  C_: "customer_id",
+  T_: "invoice_no",
+  P_: "product_id",
+  "CMP-": "complaint_id",
+  "LOT-": "lot_id",
+  "OFF-": "offer_id",
+  "PDR-": "request_id",
+  "COL-": "collection_id",
+  "REP-": "sales_rep_id",
+};
+
+function chipKind(id: string): string {
+  for (const [prefix, kind] of Object.entries(CHIP_KIND)) {
+    if (id.startsWith(prefix)) return kind;
+  }
+  return "id";
+}
 
 function HtmlWithChips({ html }: { html: string }) {
   // Split on chip tokens and render chips inline inside a wrapper
@@ -26,14 +45,7 @@ function HtmlWithChips({ html }: { html: string }) {
       }
     } else {
       const id = parts[i];
-      const kind = id.startsWith("C_")
-        ? "customer_id"
-        : id.startsWith("LOT-")
-          ? "lot_id"
-          : id.startsWith("OFF-")
-            ? "offer_id"
-            : "complaint_id";
-      nodes.push(<Chip key={i} kind={kind} id={id} />);
+      nodes.push(<Chip key={i} kind={chipKind(id)} id={id} />);
     }
   }
   return <>{nodes}</>;
