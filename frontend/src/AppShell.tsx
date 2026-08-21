@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { L } from "./labels";
+import { GlobalProgressProvider } from "./GlobalProgress";
 
 function IconTarget() {
   return (
@@ -91,7 +92,9 @@ export function AppShell() {
         </div>
       </nav>
       <main className="main" id="main-content">
-        <Outlet />
+        <GlobalProgressProvider>
+          <Outlet />
+        </GlobalProgressProvider>
       </main>
     </div>
   );

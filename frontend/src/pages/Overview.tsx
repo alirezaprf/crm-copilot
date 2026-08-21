@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { fetchActions, type ActionsPayload, type ActionRow } from "../api";
 import { num, pctFrac, jalali } from "../format";
 import { useAsOf } from "../AsOfContext";
+import { useGlobalProgress } from "../GlobalProgress";
 import "./Overview.css";
 
 const ICON: Record<ActionRow["action_kind"], string> = {
@@ -94,13 +95,18 @@ export function OverviewPage() {
   const [err, setErr] = useState(false);
   const [more, setMore] = useState(false);
   const { asOf } = useAsOf();
+  const startProgress = useGlobalProgress();
 
   useEffect(() => {
     let on = true;
+    const finishProgress = startProgress("actions");
     setData(null); setErr(false); setMore(false);
-    fetchActions(asOf).then((d) => { if (on) setData(d); }).catch(() => { if (on) setErr(true); });
-    return () => { on = false; };
-  }, [asOf]);
+    fetchActions(asOf)
+      .then((d) => { if (on) setData(d); })
+      .catch(() => { if (on) setErr(true); })
+      .finally(finishProgress);
+    return () => { on = false; finishProgress(); };
+  }, [asOf, startProgress]);
 
   if (err) return <p className="err">خطا در بارگذاری</p>;
   if (!data) return <p className="muted loading-c">در حال بارگذاری…</p>;

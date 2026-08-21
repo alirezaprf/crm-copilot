@@ -8,51 +8,6 @@
      lands on the layout containers that can use it. */
 }
 
-/* Shared estimated progress for the two customer-page agent requests. */
-.xp-agent-progress {
-  position: fixed;
-  inset-block-start: 0;
-  inset-inline: 0;
-  z-index: 200;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 0.65rem;
-  padding: 0.35rem 0.7rem;
-  background: var(--surface);
-  border-block-end: 1px solid var(--line);
-  color: var(--ink-dim);
-  font-size: 0.68rem;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.xp-agent-progress.visible {
-  opacity: 1;
-  visibility: visible;
-}
-
-.xp-agent-progress-track {
-  block-size: 0.22rem;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--surface-hi);
-}
-
-.xp-agent-progress-track i {
-  display: block;
-  block-size: 100%;
-  background: var(--accent);
-  transition: inline-size 0.1s linear;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .xp-agent-progress-track i {
-    transition: none;
-  }
-}
-
 /* ── header ───────────────────────────────────────────────────────── */
 
 .xp-head {
