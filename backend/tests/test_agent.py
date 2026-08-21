@@ -128,6 +128,10 @@ def test_prompt_states_the_scrubber_date_and_holds_the_recent_lines(monkeypatch,
 
     assert f"امروز (تاریخ اسکرابر): {as_of}" in ctx["prompt"]
     assert "خلاصهٔ آزمایشی" in ctx["prompt"]
+    # the recommendation contract is the feature, not a style preference:
+    # one action, its mechanism, and the timeline rows it rests on
+    for clause in ("**پیشنهاد**", "اقدام:", "چرا:", "شاهد:", "شاهد کافی در تایم‌لاین نیست"):
+        assert clause in ctx["prompt"], clause
     r = ctx["report"]
     assert r["floor_applied"] is True
     assert r["events_recent"] > r["events_in_window"]

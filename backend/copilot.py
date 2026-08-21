@@ -230,6 +230,7 @@ def chat(
     client = llm.client()
     model = llm.model()
     extra_body = llm.extra_body()
+    max_tokens = llm.max_tokens()
     tools = TOOLS if tools is None else tools
     dispatch = dispatch_tool if dispatch is None else dispatch
 
@@ -245,6 +246,7 @@ def chat(
             messages=full_messages,
             tools=tools,
             tool_choice="auto",
+            max_tokens=max_tokens,
             extra_body=extra_body,
         )
         msg = response.choices[0].message
@@ -302,6 +304,7 @@ def chat(
         model=model,
         messages=full_messages,
         tool_choice="none",
+        max_tokens=max_tokens,
         extra_body=extra_body,
     )
     final = response.choices[0].message

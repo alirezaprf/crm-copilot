@@ -26,6 +26,16 @@ def client(**kwargs) -> OpenAI:
     )
 
 
+# Answers are short by contract (see `RULES` in agent.py), but a reasoning model
+# spends output tokens thinking before it writes any of them. Left unset, the
+# gemini-3.7-flash — against the account balance, and a key with a spend limit
+DEFAULT_MAX_TOKENS = 8000
+
+
+def max_tokens() -> int:
+    return int(os.environ.get("OPENAI_MAX_TOKENS", DEFAULT_MAX_TOKENS))
+
+
 def extra_body() -> dict:
     """`extra_body=` for chat.completions — asks OpenRouter to think first when
     OPENAI_REASONING_EFFORT names an effort, and to stay silent otherwise.
