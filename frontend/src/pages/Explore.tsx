@@ -41,6 +41,69 @@ import "./Explore.css";
 
 /* ── primitives ───────────────────────────────────────────────────── */
 
+type ProgressTask = "recommender" | "customerAgent";
+type ProgressJobs = Partial<Record<ProgressTask, { startedAt: number; count: number }>>;
+
+/** Edit these estimates to tune how quickly each request's bar advances. */
+export const PROGRESS_TIMES_MS: Record<ProgressTask, number> = {
+  recommender: 3_000,
+  customerAgent: 45_000,
+};
+
+const PROGRESS_LABELS: Record<ProgressTask, string> = {
+  recommender: "در حال ساخت پیشنهاد",
+  customerAgent: "در حال بررسی پروندهٔ مشتری",
+};
+
+function AgentProgress({ jobs }: { jobs: ProgressJobs }) {
+  const tasks = (Object.keys(jobs) as ProgressTask[]).filter((task) => jobs[task] != null);
+  const [now, setNow] = useState(Date.now());
+  const [visible, setVisible] = useState(false);
+  const wasActive = useRef(false);
+
+  useEffect(() => {
+    if (tasks.length > 0) {
+      wasActive.current = true;
+      setVisible(true);
+      setNow(Date.now());
+      const timer = window.setInterval(() => setNow(Date.now()), 100);
+      return () => window.clearInterval(timer);
+    }
+    if (wasActive.current) {
+      wasActive.current = false;
+      const timer = window.setTimeout(() => setVisible(false), 300);
+      return () => window.clearTimeout(timer);
+    }
+    setVisible(false);
+  }, [tasks.length]);
+
+  const progress = tasks.length === 0
+    ? 100
+    : Math.min(...tasks.map((task) => {
+        const duration = Math.max(1, PROGRESS_TIMES_MS[task]);
+        return Math.min(95, ((now - jobs[task]!.startedAt) / duration) * 95);
+      }));
+  const label = tasks.length > 0
+    ? tasks.map((task) => PROGRESS_LABELS[task]).join(" و ")
+    : "انجام شد";
+
+  return (
+    <div className={`xp-agent-progress${visible ? " visible" : ""}`} aria-hidden={!visible}>
+      <div
+        className="xp-agent-progress-track"
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(progress)}
+      >
+        <i style={{ inlineSize: `${progress}%` }} />
+      </div>
+      <span>{label}</span>
+    </div>
+  );
+}
+
 function val(v: unknown): string {
   if (v === null || v === undefined || v === "") return "—";
   if (typeof v === "boolean") return v ? "بله" : "خیر";
@@ -2351,12 +2414,21 @@ function ChainFlow({ c }: { c: ExploreComplaint }) {
 
 /* ── offer recommender ────────────────────────────────────────────── */
 
-function OfferRecoPanel({ id }: { id: string }) {
+function OfferRecoPanel({ id, onProgress }: { id: string; onProgress: (active: boolean) => void }) {
   const [reco, setReco] = useState<OfferReco | null>(null);
   useEffect(() => {
+    let live = true;
     setReco(null);
-    fetchOfferReco(id).then(setReco).catch(() => setReco(null));
-  }, [id]);
+    onProgress(true);
+    fetchOfferReco(id)
+      .then((value) => live && setReco(value))
+      .catch(() => live && setReco(null))
+      .finally(() => live && onProgress(false));
+    return () => {
+      live = false;
+      onProgress(false);
+    };
+  }, [id, onProgress]);
 
   if (!reco) return null;
   return (
@@ -2820,6 +2892,32 @@ export function ExploreCustomerPage() {
   const [err, setErr] = useState<string | null>(null);
   const [asOf, setAsOf] = useState<string | null>(null);
   const [scrubbing, setScrubbing] = useState(false);
+  const [progressJobs, setProgressJobs] = useState<ProgressJobs>({});
+
+  const reportProgress = useCallback((task: ProgressTask, active: boolean) => {
+    setProgressJobs((current) => {
+      const job = current[task];
+      if (active) {
+        return {
+          ...current,
+          [task]: job ? { ...job, count: job.count + 1 } : { startedAt: Date.now(), count: 1 },
+        };
+      }
+      if (job == null) return current;
+      if (job.count > 1) return { ...current, [task]: { ...job, count: job.count - 1 } };
+      const next = { ...current };
+      delete next[task];
+      return next;
+    });
+  }, []);
+  const reportRecommenderProgress = useCallback(
+    (active: boolean) => reportProgress("recommender", active),
+    [reportProgress],
+  );
+  const reportCustomerAgentProgress = useCallback(
+    (active: boolean) => reportProgress("customerAgent", active),
+    [reportProgress],
+  );
 
   useEffect(() => {
     setData(null);
@@ -2863,6 +2961,7 @@ export function ExploreCustomerPage() {
 
   return (
     <div className="xp-page">
+      <AgentProgress jobs={progressJobs} />
       <header className="xp-head">
         <Link className="xp-back" to="/explore">← همه مشتریان</Link>
         <h1 className="mono">{String(c["Customer_ID"])}</h1>
@@ -2930,6 +3029,7 @@ export function ExploreCustomerPage() {
       <CustomerAgent
         customerId={id}
         asOf={asOf}
+        onProgress={reportCustomerAgentProgress}
         churnFlag={Boolean(data.metrics?.rfm?.churn_flag)}
         openComplaints={t.complaints_open}
         outstanding={t.outstanding}
@@ -2952,7 +3052,7 @@ export function ExploreCustomerPage() {
 
       {data.metrics && <MetricsPanel m={data.metrics} monthly={data.monthly ?? []} />}
 
-      <OfferRecoPanel id={id} />
+      <OfferRecoPanel id={id} onProgress={reportRecommenderProgress} />
 
       <Section title="فاکتورها" sub="فاکتور ← خط فروش ← هزینه / QC / شکایت" count={t.invoices} defaultOpen>
         <DrillTable

@@ -124,6 +124,7 @@ function ToolTraces({ traces }: { traces: ToolTrace[] }) {
 export function CustomerAgent({
   customerId,
   asOf,
+  onProgress,
   churnFlag = false,
   openComplaints = 0,
   outstanding = 0,
@@ -131,6 +132,7 @@ export function CustomerAgent({
 }: {
   customerId: string;
   asOf: string | null;
+  onProgress: (active: boolean) => void;
   churnFlag?: boolean;
   openComplaints?: number;
   outstanding?: number;
@@ -174,7 +176,14 @@ export function CustomerAgent({
   useEffect(() => {
     if (!open || primedFor.current === key) return;
     let live = true;
+    let progressActive = true;
+    const finishProgress = () => {
+      if (!progressActive) return;
+      progressActive = false;
+      onProgress(false);
+    };
     setPriming(true);
+    onProgress(true);
     const t = window.setTimeout(() => {
       postCustomerAgentChat(customerId, [], asOf)
         .then((r) => {
@@ -183,13 +192,18 @@ export function CustomerAgent({
           primedFor.current = key;
         })
         .catch((e) => live && setError(String(e)))
-        .finally(() => live && setPriming(false));
+        .finally(() => {
+          if (!live) return;
+          setPriming(false);
+          finishProgress();
+        });
     }, 700);
     return () => {
       live = false;
       window.clearTimeout(t);
+      finishProgress();
     };
-  }, [open, key, customerId, asOf]);
+  }, [open, key, customerId, asOf, onProgress]);
 
   useEffect(() => {
     const el = threadRef.current;
@@ -216,6 +230,7 @@ export function CustomerAgent({
       setMessages(next);
       setInput("");
       setThinking(true);
+      onProgress(true);
       try {
         // the whole thread goes up every turn — the agent has no memory of its own
         const res = await postCustomerAgentChat(
@@ -233,10 +248,11 @@ export function CustomerAgent({
         setError("پاسخ نگرفتیم. دوباره تلاش کن.");
       } finally {
         setThinking(false);
+        onProgress(false);
         boxRef.current?.focus();
       }
     },
-    [messages, thinking, customerId, asOf, key],
+    [messages, thinking, customerId, asOf, key, onProgress],
   );
 
   const turns = messages.filter((m) => m.role === "user").length;
