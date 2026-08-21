@@ -31,7 +31,7 @@ function Card({ r, size }: { r: ActionRow; size: "lg" | "md" | "sm" }) {
         </span>
         <span className="act-money">
           <strong>{num(r.ev_at_risk)}</strong>
-          <span>در خطر</span>
+          <span>سود در خطر</span>
         </span>
         <span className="act-chev" aria-hidden="true">{open ? "▲" : "▼"}</span>
       </button>
@@ -49,7 +49,7 @@ function Card({ r, size }: { r: ActionRow; size: "lg" | "md" | "sm" }) {
                 <li><span className="mono">{r.worst_complaint.complaint_id}</span> شکایت باز، شدت {r.worst_complaint.severity}</li>
               )}
               {r.unreconciled_invoices > 0 && <li>{r.unreconciled_invoices} فاکتور بدون رکورد وصول</li>}
-              <li>{r.orders_12m} فاکتور · {num(r.revenue_12m)} فروش · {num(r.profit_12m)} سود (۱۲ماه)</li>
+              <li>{r.orders_12m} فاکتور · {num(r.revenue_12m)} فروش · {num(r.profit_12m)} سود · حاشیه {pctFrac(r.margin_pct)} (۱۲ماه)</li>
               <li>احتمال ریزش {pctFrac(r.p_churn)} — جدول کالیبراسیون، برازش روی داده آموزش</li>
             </ul>
           </div>
@@ -107,10 +107,26 @@ export function OverviewPage() {
         </>
       )}
 
+      {data.let_go.length > 0 && (
+        <section className="ov-letgo">
+          <h3>🚫 رها کنید — زیان‌ده هستند</h3>
+          <p>این حساب‌ها در حال ریزش‌اند و در دوازده ماه گذشته زیان داده‌اند. رتبه‌بندی نمی‌شوند.</p>
+          <ul>
+            {data.let_go.map((r) => (
+              <li key={r.customer_id}>
+                <Link to={`/explore/${encodeURIComponent(r.customer_id)}`} className="mono">{r.customer_id}</Link>
+                <span>{num(r.profit_12m)} سود · حاشیه {pctFrac(r.margin_pct)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <footer className="ov-foot">
         <Link to="/explore/backtest">
-          رتبه‌بندی: درآمد ۱۲ماه × احتمال ریزش، حذف زیر {pctFrac(s.risk_floor)} —
+          رتبه‌بندی: سود ناخالص ۱۲ماه × احتمال ریزش، حذف زیر {pctFrac(s.risk_floor)} —
           وزن‌های این نمونه فرضی‌اند.
+          (سود، نه فروش: حجم بالا لزوماً ارزش نیست)
         </Link>
         <span>
           {s.recon_accounts} حساب برای مغایرت‌گیری مالی · {s.complaints_high} شکایت شدید باز

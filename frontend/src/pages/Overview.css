@@ -230,3 +230,46 @@
   .act-money { margin-inline-start: auto; text-align: end; }
   .act.lg .act-do { font-size: 1.1rem; }
 }
+
+/* ── let go ─────────────────────────────────────────────────────── */
+
+.ov-letgo {
+  margin-block-start: 1.4rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px dashed var(--line-hi);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.ov-letgo h3 {
+  margin: 0 0 0.2rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.ov-letgo p {
+  margin: 0 0 0.6rem;
+  font-size: 0.72rem;
+  color: var(--ink-faint);
+  line-height: 1.6;
+}
+
+.ov-letgo ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.28rem; }
+
+.ov-letgo li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  padding-block-end: 0.28rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.ov-letgo li:last-child { border-block-end: 0; }
+
+.ov-letgo li span {
+  margin-inline-start: auto;
+  color: var(--risk);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

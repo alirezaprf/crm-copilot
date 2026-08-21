@@ -705,6 +705,7 @@ export type ActionRow = {
   rank: number;
   customer_id: string;
   ev_at_risk: number;
+  revenue_at_risk: number;
   revenue_12m: number;
   kg_12m: number;
   p_churn: number;
@@ -740,6 +741,7 @@ export type HygieneRow = {
 export type ActionsPayload = {
   as_of: string;
   actions: ActionRow[];
+  let_go: ActionRow[];
   reconciliation: ReconRow[];
   complaints: HygieneRow[];
   suppressed: { customer_id: string; revenue_12m: number; p_churn: number; days_silent: number }[];
@@ -753,6 +755,7 @@ export type ActionsPayload = {
     recon_invoices: number;
     complaints_open: number;
     complaints_high: number;
+    let_go_count: number;
   };
 };
 

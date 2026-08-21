@@ -74,7 +74,9 @@ def test_ranks_by_expected_value_and_applies_the_floor():
     assert q["silence_band"] == "91+"
     assert q["orders_12m"] == 2           # -> the "2-3" column
     assert q["p_churn"] == 0.650
-    assert q["ev_at_risk"] == 2000.0 * 0.650
+    assert q["profit_12m"] == 600.0
+    assert q["ev_at_risk"] == 600.0 * 0.650
+    assert q["revenue_at_risk"] == 2000.0 * 0.650
     assert q["rank"] == 1
     assert out["summary"]["risk_floor"] == 0.15
 
@@ -108,3 +110,14 @@ def test_thin_margin_blocks_the_discount():
     a = out["actions"][0]
     assert a["discount_ok"] is False
     assert "تخفیف ندهید" in a["money_note"]
+
+
+def test_loss_making_accounts_are_released_not_ranked():
+    """Volume is not value — a money-losing account is not worth a rep's morning."""
+    raw = _raw()
+    raw["actual_costs"]["Cost_Per_Unit"] = 130.0  # cost > price -> negative margin
+    out = actions.build(raw, pd.Timestamp("2021-11-30"))
+    assert out["actions"] == []                       # nothing worth saving
+    assert [r["customer_id"] for r in out["let_go"]] == ["C_QUIET"]
+    assert out["let_go"][0]["profit_12m"] < 0
+    assert out["summary"]["let_go_count"] == 1

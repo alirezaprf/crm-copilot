@@ -27,11 +27,26 @@ def _inv_months(raw: dict) -> pd.DataFrame:
     }).dropna()
 
 
+STUB_MONTH_FRAC = 0.25  # a month under this share of the median is a stub, not a month
+
+
+def _last_full_month(inv: pd.DataFrame) -> pd.Period:
+    """Last month that is a real month rather than a stub.
+
+    The workbook stops mid-month, so its final period holds a handful of
+    invoices. Measuring a 6-month outcome that lands there marks every customer
+    churned, even when the outcome data is missing.
+    """
+    counts = inv.groupby("m").size().sort_index()
+    full = counts[counts >= counts.median() * STUB_MONTH_FRAC]
+    return full.index.max() if len(full) else counts.index.max()
+
+
 def backtest_overview(raw: dict, seg_history: dict) -> dict:
     """Months eligible for a backtest run: have at-risk flags AND a full
     outcome horizon inside the data."""
     inv = _inv_months(raw)
-    last_m = inv["m"].max()
+    last_m = _last_full_month(inv)
     flagged_per_month: dict[str, int] = {}
     for hist in seg_history.values():
         for e in hist:
@@ -42,7 +57,8 @@ def backtest_overview(raw: dict, seg_history: dict) -> dict:
         horizon_end = pd.Period(m, freq="M") + CHURN_HORIZON
         if horizon_end <= last_m:
             months.append({"month": m, "flagged": n})
-    return {"horizon_months": CHURN_HORIZON, "months": months}
+    return {"horizon_months": CHURN_HORIZON, "months": months,
+            "last_full_month": str(last_m)}
 
 
 def backtest(raw: dict, seg_history: dict, month: str) -> dict:

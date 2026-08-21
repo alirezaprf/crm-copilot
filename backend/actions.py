@@ -81,7 +81,9 @@ def build(frames: dict, as_of: pd.Timestamp, top_n: int = TOP_N) -> dict:
         prof = None if prof is None or pd.isna(prof) else float(prof)
         rows.append({
             "customer_id": cid,
-            "ev_at_risk": rev * p,
+            # profit, floored at zero — a loss-making account has nothing worth saving
+            "ev_at_risk": max(prof or 0.0, 0.0) * p,
+            "revenue_at_risk": rev * p,
             "revenue_12m": rev,
             "profit_12m": prof,
             "margin_pct": (prof / rev) if (prof is not None and rev > 0) else None,
@@ -95,7 +97,14 @@ def build(frames: dict, as_of: pd.Timestamp, top_n: int = TOP_N) -> dict:
             "worst_complaint": worst.get(cid),
         })
 
-    eligible = [r for r in rows if r["p_churn"] >= RISK_FLOOR]
+    # loss-makers are not ranked — they are shown separately as accounts to release
+    let_go = sorted(
+        (r for r in rows if r["p_churn"] >= RISK_FLOOR
+         and r["profit_12m"] is not None and r["profit_12m"] < 0),
+        key=lambda r: r["profit_12m"],
+    )[:5]
+
+    eligible = [r for r in rows if r["p_churn"] >= RISK_FLOOR and r["ev_at_risk"] > 0]
     eligible.sort(key=lambda r: (-r["ev_at_risk"], r["customer_id"]))
     top = eligible[:top_n]
     for i, r in enumerate(top, 1):
@@ -117,12 +126,14 @@ def build(frames: dict, as_of: pd.Timestamp, top_n: int = TOP_N) -> dict:
         "reconciliation": recon,
         "complaints": hygiene,
         "suppressed": suppressed,
+        "let_go": let_go,
         "summary": {
             "pool": len(rows),
             "eligible": len(eligible),
             "shown": len(top),
             "risk_floor": RISK_FLOOR,
             "ev_at_risk_total": sum(r["ev_at_risk"] for r in top),
+            "let_go_count": len(let_go),
             "recon_accounts": len(recon),
             "recon_invoices": sum(r["unreconciled_invoices"] for r in recon),
             "complaints_open": len(hygiene),
