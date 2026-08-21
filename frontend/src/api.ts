@@ -714,6 +714,13 @@ export type ActionRow = {
   unreconciled_invoices: number;
   open_complaints: number;
   why: string[];
+  action: string;
+  action_kind: "complaint" | "call" | "winback";
+  money_note: string;
+  discount_ok: boolean;
+  profit_12m: number | null;
+  margin_pct: number | null;
+  worst_complaint: { complaint_id: string; severity: string; high: boolean } | null;
 };
 
 export type ReconRow = {

@@ -47,8 +47,14 @@ def _raw():
             for i in range(12)
         ],
     ])
+    costs = pd.DataFrame([
+        {"Sales_Line_ID": sid, "Cost_Per_Unit": 70.0, "Returned_Amount": 0.0}
+        for sid in sales["Sales_Line_ID"]
+    ])
     return {
         "sales": sales,
+        "actual_costs": costs,
+        "monthly_cost": pd.DataFrame(columns=["Product_ID", "Month_Key", "Cost_Per_Unit_Est"]),
         # I2 has no collection row -> one unreconciled invoice for C_QUIET
         "collections": pd.DataFrame([{"Invoice_No": "I1", "Collected_Amount": 1000.0}]),
         "complaints": pd.DataFrame(columns=["Complaint_ID", "Customer_ID", "Severity",
@@ -81,3 +87,24 @@ def test_reconciliation_is_a_count_never_money():
     # the open-balance figure is a linkage artifact — no money field may leak out
     assert not any("balance" in k or "amount" in k or "owed" in k for k in recon[0])
     assert out["summary"]["recon_invoices"] == 1
+
+
+def test_every_action_carries_a_concrete_step_and_a_money_gate():
+    """The guide's bar: a usable next step, not 'contact the customer'."""
+    out = actions.build(_raw(), pd.Timestamp("2021-11-30"))
+    a = out["actions"][0]
+    assert a["action_kind"] in {"complaint", "call", "winback"}
+    assert a["action"] and "تماس بگیرید" not in a["action"]
+    assert a["action_kind"] == "winback"
+    # margin is visible and gates the discount rather than ranking the list
+    assert a["margin_pct"] == 0.30
+    assert a["discount_ok"] is True
+
+
+def test_thin_margin_blocks_the_discount():
+    raw = _raw()
+    raw["actual_costs"]["Cost_Per_Unit"] = 98.0  # 2% margin, under THIN_MARGIN
+    out = actions.build(raw, pd.Timestamp("2021-11-30"))
+    a = out["actions"][0]
+    assert a["discount_ok"] is False
+    assert "تخفیف ندهید" in a["money_note"]

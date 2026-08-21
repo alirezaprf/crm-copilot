@@ -1,109 +1,183 @@
-/* Action overview. RTL-first — logical properties only. */
+/* Three things to do. RTL-first — logical properties only. */
 
-.page-header .as-of {
-  margin-inline-start: auto;
+.ov {
+  max-inline-size: 62rem;
+  margin-inline: auto;
+}
+
+.loading-c { padding: 2rem 0; text-align: center; }
+
+.ov-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-block-end: 1.4rem;
+}
+
+.ov-head h1 {
+  font-size: 1.5rem;
+  margin: 0;
+}
+
+.ov-head span {
   font-size: 0.75rem;
-  color: var(--ink-dim);
-  font-variant-numeric: tabular-nums;
-}
-
-.kpi-label {
-  display: block;
-  font-size: 0.7rem;
-  color: var(--ink-dim);
-  letter-spacing: 0.02em;
-}
-
-.kpi-value {
-  display: block;
-  font-size: 1.35rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  margin-block: 0.15rem 0.1rem;
-}
-
-.kpi-note {
-  display: block;
-  font-size: 0.68rem;
   color: var(--ink-faint);
   font-variant-numeric: tabular-nums;
 }
 
-/* ── main table ─────────────────────────────────────────────────── */
+/* ── card ───────────────────────────────────────────────────────── */
 
-.data.actions th.rank,
-.data.actions td.rank {
-  inline-size: 2rem;
-  color: var(--ink-faint);
+.act {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-block-end: 0.7rem;
+  overflow: hidden;
+  transition: border-color 120ms ease;
 }
 
-.data.actions td.strong {
-  font-weight: 600;
+.act:hover { border-color: var(--line-hi); }
+.act.open { border-color: var(--accent); }
+
+.act-main {
+  inline-size: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  padding: 1rem 1.1rem;
 }
 
-.data.actions td.chev {
-  inline-size: 1.5rem;
-  color: var(--ink-faint);
-  font-size: 0.6rem;
-}
-
-.chip {
-  display: inline-block;
-  min-inline-size: 2.6rem;
-  text-align: center;
-  border-radius: 100px;
-  padding: 0.05rem 0.4rem;
-  font-size: 0.72rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  border: 1px solid var(--line-hi);
-}
-
-.chip.risk { background: var(--risk-dim); color: var(--risk); border-color: var(--risk); }
-.chip.warn { background: var(--warn-dim); color: var(--warn); border-color: var(--warn); }
-.chip.ok   { background: var(--success-dim); color: var(--success); border-color: var(--success); }
-
-.data.actions td.flags {
-  white-space: nowrap;
-}
-
-.flag {
-  display: inline-block;
-  margin-inline-end: 0.35rem;
-  font-size: 0.7rem;
-  color: var(--ink-dim);
-  font-variant-numeric: tabular-nums;
-}
-
-/* ── expanded reasons ───────────────────────────────────────────── */
-
-.why-row td {
+.act-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
   background: var(--surface-raised);
-  padding-block: 0.7rem;
+  border: 1px solid var(--line);
 }
 
-ul.why {
+.act-body { flex: 1; min-inline-size: 0; }
+
+.act-do {
+  display: block;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.act-who {
+  display: block;
+  margin-block-start: 0.3rem;
+  font-size: 0.75rem;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.act-who .dot { margin-inline: 0.4rem; opacity: 0.5; }
+
+.act-money {
+  flex: none;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.act-money strong { display: block; font-weight: 600; }
+.act-money span { display: block; font-size: 0.65rem; color: var(--ink-faint); }
+
+.act-chev { flex: none; font-size: 0.6rem; color: var(--ink-faint); }
+
+/* size drives visual weight — the first thing you do is the biggest thing */
+.act.lg .act-main { padding: 1.5rem 1.3rem; }
+.act.lg .act-icon { inline-size: 3rem; block-size: 3rem; font-size: 1.4rem; }
+.act.lg .act-do { font-size: 1.35rem; }
+.act.lg .act-money strong { font-size: 1.35rem; }
+
+.act.md .act-main { padding: 1.15rem 1.2rem; }
+.act.md .act-icon { inline-size: 2.4rem; block-size: 2.4rem; font-size: 1.1rem; }
+.act.md .act-do { font-size: 1.05rem; }
+.act.md .act-money strong { font-size: 1.05rem; }
+
+.act.sm .act-icon { inline-size: 2rem; block-size: 2rem; font-size: 0.9rem; }
+.act.sm .act-do { font-size: 0.9rem; }
+.act.sm .act-money strong { font-size: 0.9rem; }
+
+/* ── detail ─────────────────────────────────────────────────────── */
+
+.act-detail {
+  border-block-start: 1px solid var(--line);
+  background: var(--surface-raised);
+  padding: 1rem 1.2rem 1.1rem;
+  display: grid;
+  gap: 0.9rem;
+}
+
+.act-block h4 {
+  margin: 0 0 0.35rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--ink-faint);
+}
+
+.act-block ul {
   margin: 0;
   padding-inline-start: 1.1rem;
   display: grid;
-  gap: 0.25rem;
+  gap: 0.22rem;
 }
 
-ul.why li {
+.act-block li {
   font-size: 0.8rem;
+  line-height: 1.55;
   color: var(--ink-dim);
 }
 
-.why-actions {
-  display: flex;
-  gap: 0.5rem;
-  margin-block-start: 0.7rem;
+.act-block ul.ev { list-style: none; padding-inline-start: 0; }
+
+.act-block ul.ev li {
+  padding-inline-start: 0.85rem;
+  position: relative;
+  font-variant-numeric: tabular-nums;
 }
 
-.why-actions button {
+.act-block ul.ev li::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 0.55em;
+  inline-size: 4px;
+  block-size: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.act-guard {
+  margin: 0;
+  font-size: 0.78rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink-dim);
+}
+
+.act-guard.warn {
+  border-color: var(--warn);
+  background: var(--warn-dim);
+  color: var(--warn);
+}
+
+.act-links { display: flex; gap: 0.5rem; }
+
+.act-links button {
   font: inherit;
   font-size: 0.75rem;
-  padding: 0.3rem 0.7rem;
+  padding: 0.35rem 0.8rem;
   border-radius: 6px;
   border: 1px solid var(--accent);
   background: var(--accent);
@@ -111,84 +185,48 @@ ul.why li {
   cursor: pointer;
 }
 
-.why-actions button.ghost {
+.act-links button.ghost {
   background: transparent;
   color: var(--ink);
   border-color: var(--line-hi);
 }
 
-.why-actions button:hover { opacity: 0.85; }
+.act-links button:hover { opacity: 0.85; }
 
-/* ── method note ────────────────────────────────────────────────── */
+/* ── more / footer ──────────────────────────────────────────────── */
 
-.method {
-  font-size: 0.76rem;
-  line-height: 1.7;
+.ov-more {
+  inline-size: 100%;
+  font: inherit;
+  font-size: 0.78rem;
   color: var(--ink-dim);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-inline-start: 2px solid var(--accent);
-  border-radius: 6px;
-  padding: 0.7rem 0.9rem;
-  margin-block: 1rem 1.4rem;
+  background: none;
+  border: 1px dashed var(--line-hi);
+  border-radius: 8px;
+  padding: 0.55rem;
+  cursor: pointer;
+  margin-block: 0.3rem 0.7rem;
 }
 
-/* ── three side lists ───────────────────────────────────────────── */
+.ov-more:hover { color: var(--ink); border-color: var(--accent); }
 
-.split-lists {
+.ov-rest { margin-block-end: 0.7rem; }
+
+.ov-foot {
+  margin-block-start: 1.6rem;
+  padding-block-start: 0.9rem;
+  border-block-start: 1px solid var(--line);
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.8rem;
-}
-
-.split-lists .panel-header .count {
-  margin-inline-start: auto;
-  background: var(--surface-raised);
-  border: 1px solid var(--line-hi);
-  border-radius: 100px;
-  font-size: 0.7rem;
-  font-weight: 600;
-  padding: 0.1rem 0.45rem;
-  color: var(--ink-dim);
-  font-variant-numeric: tabular-nums;
-}
-
-.panel-note {
+  gap: 0.35rem;
   font-size: 0.72rem;
   line-height: 1.6;
   color: var(--ink-faint);
-  margin: 0 0 0.6rem;
 }
 
-ul.mini {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.3rem;
-}
+.ov-foot a { color: var(--ink-dim); }
 
-ul.mini li {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  font-size: 0.75rem;
-  padding-block-end: 0.3rem;
-  border-block-end: 1px solid var(--line);
-}
-
-ul.mini li:last-child { border-block-end: 0; }
-
-ul.mini li span {
-  margin-inline-start: auto;
-  color: var(--ink-faint);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-ul.mini li span.risk { color: var(--risk); }
-
-@media (max-width: 900px) {
-  .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .split-lists { grid-template-columns: 1fr; }
+@media (max-width: 700px) {
+  .act-main { flex-wrap: wrap; }
+  .act-money { margin-inline-start: auto; text-align: end; }
+  .act.lg .act-do { font-size: 1.1rem; }
 }

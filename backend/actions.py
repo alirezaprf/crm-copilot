@@ -6,7 +6,7 @@ import math
 
 import pandas as pd
 
-from engine import HIGH_SEVERITY, OPEN_COMPLAINT
+from engine import HIGH_SEVERITY, OPEN_COMPLAINT, line_profit
 
 RISK_FLOOR = 0.15
 TOP_N = 10
@@ -52,6 +52,11 @@ def build(frames: dict, as_of: pd.Timestamp, top_n: int = TOP_N) -> dict:
     kg12 = s12.groupby("Customer_ID")["Quantity"].sum()
     nord = s12.groupby("Customer_ID")["Invoice_No"].nunique()
 
+    # margin — the guide is explicit that volume is not account value. Rests on
+    lines = line_profit(frames["sales"], frames["actual_costs"], frames["monthly_cost"])
+    l12 = lines[lines["Sales_Date"] > as_of - pd.DateOffset(months=12)]
+    prof12 = l12.groupby("Customer_ID")["gross_profit"].sum(min_count=1)
+
     # unreconciled = invoice with no collection row at all (a COUNT, not money)
     inv = sales.groupby(["Invoice_No", "Customer_ID"], as_index=False)["Total_Amount"].sum()
     seen = set(frames["collections"]["Invoice_No"])
@@ -61,6 +66,7 @@ def build(frames: dict, as_of: pd.Timestamp, top_n: int = TOP_N) -> dict:
     comps = frames["complaints"]
     open_c = comps[comps["Complaint_Status"].isin(OPEN_COMPLAINT)] if not comps.empty else comps
     n_open = open_c.groupby("Customer_ID").size() if not open_c.empty else pd.Series(dtype=int)
+    worst = _worst_complaint(open_c)
 
     # active = bought at least once in the trailing 6 months
     pool = sorted(set(sales[sales["Sales_Date"] > as_of - pd.DateOffset(months=6)]["Customer_ID"]))
@@ -71,10 +77,14 @@ def build(frames: dict, as_of: pd.Timestamp, top_n: int = TOP_N) -> dict:
         orders = int(nord.get(cid, 0))
         rev = float(rev12.get(cid, 0.0))
         p = p_churn(silent, orders)
+        prof = prof12.get(cid)
+        prof = None if prof is None or pd.isna(prof) else float(prof)
         rows.append({
             "customer_id": cid,
             "ev_at_risk": rev * p,
             "revenue_12m": rev,
+            "profit_12m": prof,
+            "margin_pct": (prof / rev) if (prof is not None and rev > 0) else None,
             "kg_12m": float(kg12.get(cid, 0.0)),
             "p_churn": p,
             "days_silent": silent,
@@ -82,6 +92,7 @@ def build(frames: dict, as_of: pd.Timestamp, top_n: int = TOP_N) -> dict:
             "orders_12m": orders,
             "unreconciled_invoices": int(unrec.get(cid, 0)),
             "open_complaints": int(n_open.get(cid, 0)),
+            "worst_complaint": worst.get(cid),
         })
 
     eligible = [r for r in rows if r["p_churn"] >= RISK_FLOOR]
@@ -90,6 +101,7 @@ def build(frames: dict, as_of: pd.Timestamp, top_n: int = TOP_N) -> dict:
     for i, r in enumerate(top, 1):
         r["rank"] = i
         r["why"] = _why(r)
+        r.update(_action(r))
 
     recon = sorted(
         (r for r in rows if r["days_silent"] > SILENT_DEAD and r["unreconciled_invoices"] > 0),
@@ -117,6 +129,55 @@ def build(frames: dict, as_of: pd.Timestamp, top_n: int = TOP_N) -> dict:
             "complaints_high": sum(1 for c in hygiene if c["high"]),
         },
     }
+
+
+THIN_MARGIN = 0.05
+
+
+def _worst_complaint(open_c: pd.DataFrame) -> dict:
+    """Oldest high/critical open complaint per customer, else the oldest open one."""
+    if open_c is None or open_c.empty:
+        return {}
+    df = open_c.copy()
+    df["high"] = df["Severity"].isin(HIGH_SEVERITY)
+    df = df.sort_values(["high", "Created_At"], ascending=[False, True])
+    out = {}
+    for _, r in df.iterrows():
+        out.setdefault(r["Customer_ID"], {
+            "complaint_id": r["Complaint_ID"],
+            "severity": r["Severity"],
+            "high": bool(r["high"]),
+        })
+    return out
+
+
+def _action(r: dict) -> dict:
+    """Which action, for this account, now. Deterministic — the data cannot say
+    whether an action worked (no outcomes were ever recorded), so this is an
+    authored rule set, not a learned policy. See docs/hypotheses-tested.md."""
+    wc = r.get("worst_complaint")
+    margin = r.get("margin_pct")
+    thin = margin is not None and margin < THIN_MARGIN
+
+    if wc and wc["high"]:
+        kind, verb = "complaint", f"شکایت {wc['complaint_id']} را ببندید، بعد قیمت بدهید"
+    elif r["days_silent"] > SILENT_DEAD:
+        kind, verb = "winback", "بازدید بازگردانی — پنجره نجات بسته شده است"
+    elif r["days_silent"] > 30:
+        kind, verb = "call", "همین هفته تماس بگیرید — هنوز در پنجره نجات است"
+    elif wc:
+        kind, verb = "complaint", f"پیگیری شکایت باز {wc['complaint_id']}"
+    else:
+        kind, verb = "call", "تماس پیگیری سفارش"
+
+    if thin:
+        guard = f"تخفیف ندهید — حاشیه {margin * 100:.0f}٪ است."
+    elif margin is None:
+        guard = "هزینه ناقص است؛ تخفیف پیشنهاد نشود."
+    else:
+        guard = f"تخفیف تا سقف حاشیه {margin * 100:.0f}٪ مجاز است."
+
+    return {"action": verb, "action_kind": kind, "money_note": guard, "discount_ok": not thin and margin is not None}
 
 
 def _why(r: dict) -> list[str]:
