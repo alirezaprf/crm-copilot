@@ -21,6 +21,7 @@ from engine import (
     product_drilldown,
 )
 import actions as actions_module
+import agent as agent_module
 import copilot as copilot_module
 import explore
 import insights as insights_module
@@ -90,7 +91,7 @@ def home(as_of: date | None = Query(None)):
 
 @app.get("/actions")
 def actions(as_of: date | None = Query(None), top_n: int = Query(actions_module.TOP_N)):
-    """Ranked action overview — EV = revenue x P(churn), floored at 15%."""
+    """Ranked action overview — EV = gross profit x P(churn), floored at 15%."""
     eng = get_engine()
     ts = eng.resolve_as_of(_as_of(as_of))
     snap = eng.snapshot(_as_of(as_of))
@@ -325,6 +326,32 @@ def copilot_chat(req: ChatRequest):
     except Exception as exc:
         raise HTTPException(500, str(exc)) from exc
     return result
+
+
+class CustomerAgentRequest(BaseModel):
+    messages: list[dict]
+    as_of: str | None = None
+
+
+@app.post("/explore/customers/{customer_id}/agent")
+def customer_agent(customer_id: str, req: CustomerAgentRequest):
+    """Ask about one customer. Their timeline is already in the prompt."""
+    e = get_engine()
+    if not (e.raw["customers"]["Customer_ID"].astype(str) == str(customer_id)).any():
+        raise HTTPException(404, f"customer {customer_id} not found")
+    # as_of resolves inside the agent, but metrics are cached per resolved date
+    iso = e.resolve_as_of(req.as_of).strftime("%Y-%m-%d")
+    try:
+        return agent_module.chat(
+            req.messages,
+            e,
+            customer_id,
+            _get_metrics(iso),
+            _get_segments(),
+            as_of=req.as_of,
+        )
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
 
 
 @app.get("/quality-chain")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 import llm
@@ -211,14 +212,29 @@ def dispatch_tool(name: str, args: dict, engine: Any, as_of: str | None = None) 
 # ---------------------------------------------------------------------------
 
 
-def chat(messages: list[dict], engine: Any, max_rounds: int = 5, as_of: str | None = None) -> dict:
-    """Run the tool-calling loop and return the final assistant response."""
+def chat(
+    messages: list[dict],
+    engine: Any,
+    max_rounds: int = 5,
+    as_of: str | None = None,
+    system: str | None = None,
+    tools: list[dict] | None = None,
+    dispatch: Callable[..., str] | None = None,
+) -> dict:
+    """Run the tool-calling loop and return the final assistant response.
+
+    The Copilot page uses the defaults. The customer agent (backend/agent.py)
+    passes its own system prompt, tool list, and dispatcher so the loop below
+    is shared rather than copied.
+    """
     client = llm.client()
     model = llm.model()
     extra_body = llm.extra_body()
+    tools = TOOLS if tools is None else tools
+    dispatch = dispatch_tool if dispatch is None else dispatch
 
     # Build message list with system prompt
-    full_messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}] + list(messages)
+    full_messages: list[dict] = [{"role": "system", "content": system or SYSTEM_PROMPT}] + list(messages)
 
     tool_traces: list[dict] = []
     reasoning: list[str] = []
@@ -227,7 +243,7 @@ def chat(messages: list[dict], engine: Any, max_rounds: int = 5, as_of: str | No
         response = client.chat.completions.create(
             model=model,
             messages=full_messages,
-            tools=TOOLS,
+            tools=tools,
             tool_choice="auto",
             extra_body=extra_body,
         )
@@ -270,7 +286,7 @@ def chat(messages: list[dict], engine: Any, max_rounds: int = 5, as_of: str | No
             except json.JSONDecodeError:
                 args = {}
 
-            result = dispatch_tool(name, args, engine, as_of=as_of)
+            result = dispatch(name, args, engine, as_of=as_of)
             tool_traces.append({"tool": name, "args": args, "result_preview": result[:300]})
 
             full_messages.append(
