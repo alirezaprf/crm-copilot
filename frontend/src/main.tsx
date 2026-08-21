@@ -24,7 +24,8 @@ createRoot(document.getElementById("root")!).render(
     <BrowserRouter>
       <Routes>
         <Route element={<AppShell />}>
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={<Navigate to="/explore" replace />} />
+          <Route path="/home" element={<HomePage />} />
           <Route path="/customers" element={<CustomersPage />} />
           <Route path="/customers/:id" element={<Customer360Page />} />
           <Route path="/products" element={<ProductsPage />} />
@@ -37,7 +38,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/explore/reps/:id" element={<RepBriefingPage />} />
           <Route path="/explore/voc" element={<VocPage />} />
           <Route path="/explore/:id" element={<ExploreCustomerPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<Navigate to="/explore" replace />} />
         </Route>
       </Routes>
     </BrowserRouter>

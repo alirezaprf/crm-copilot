@@ -28,6 +28,7 @@
   --paper: var(--ink);
 
   --nav-w: 13rem;
+  --nav-w-collapsed: 3.5rem;
 
   font-family: Vazirmatn, "Segoe UI", Tahoma, sans-serif;
   font-size: 16px;
@@ -104,6 +105,15 @@ h2 {
   display: grid;
   grid-template-columns: var(--nav-w) 1fr;
   min-height: 100dvh;
+  /* deliberately not transitioned: animating a grid track relayouts `main` on
+     every frame, and `main` holds the open timeline — thousands of nodes. */
+}
+
+/* the rail — and therefore collapsing it — only exists above the mobile bar */
+@media (min-width: 721px) {
+  .shell.nav-collapsed {
+    grid-template-columns: var(--nav-w-collapsed) 1fr;
+  }
 }
 
 /* ─── Nav ───────────────────────────────────────────────────────── */
@@ -130,8 +140,58 @@ h2 {
 }
 
 .nav-top {
-  padding: 1.1rem 1rem 0.75rem;
+  padding: 1.1rem 0.7rem 0.75rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
 }
+
+.nav-titles {
+  min-width: 0;
+  overflow: hidden;
+  padding-inline-start: 0.3rem;
+}
+
+/* the rail toggle — sits beside the brand, stays put when the rail narrows */
+.nav-toggle {
+  margin-inline-start: auto;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+
+.nav-toggle:hover {
+  color: var(--ink);
+  border-color: var(--line-hi);
+}
+
+.nav-toggle:focus-visible {
+  color: var(--ink);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.nav-toggle svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  transition: transform 160ms ease;
+}
+
+/* The glyph is drawn pointing physically left. It must point at the inline-start
+   edge when open (collapse that way) and away from it when closed (expand back),
+   so it flips for RTL and flips again for collapsed — order matters, the last
+   rule is the both-at-once case. */
+[dir="rtl"] .nav-toggle svg { transform: scaleX(-1); }
+.nav-collapsed .nav-toggle svg { transform: scaleX(-1); }
+[dir="rtl"] .nav-collapsed .nav-toggle svg { transform: scaleX(1); }
 
 .nav-brand {
   font-weight: 800;
@@ -190,6 +250,41 @@ h2 {
 
 .nav-links a.active .nav-icon {
   opacity: 1;
+}
+
+/* ─── Collapsed rail ────────────────────────────────────────────── */
+@media (min-width: 721px) {
+  .nav-collapsed .nav-titles {
+    display: none;
+  }
+
+  .nav-collapsed .nav-top {
+    padding-inline: 0;
+    justify-content: center;
+  }
+
+  .nav-collapsed .nav-toggle {
+    margin-inline-start: 0;
+  }
+
+  .nav-collapsed .nav-links {
+    padding-inline: 0.5rem;
+  }
+
+  .nav-collapsed .nav-links a {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  /* kept in the accessibility tree — the link still needs its name */
+  .nav-collapsed .nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 /* ─── Main area ─────────────────────────────────────────────────── */
@@ -586,16 +681,6 @@ td.ok   { color: var(--success); }
   * { transition: none !important; animation: none !important; }
 }
 
-/* ─── As-of picker visibility ────────────────────────────────────── */
-/* Desktop: show full, hide mini */
-.nav-asof-mobile  { display: none; }
-.nav-asof-desktop { display: block; }
-
-@media (max-width: 720px) {
-  .nav-asof-desktop { display: none; }
-  .nav-asof-mobile  { display: flex; }
-}
-
 /* ─── Mobile column visibility ───────────────────────────────────── */
 /* Mark table th/td with data-hide="mobile" to drop on small screens */
 @media (max-width: 720px) {
@@ -622,7 +707,7 @@ td.ok   { color: var(--success); }
 
   .nav {
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto 1fr;
     align-items: center;
     height: auto;
     position: sticky;
@@ -651,6 +736,11 @@ td.ok   { color: var(--success); }
     flex-shrink: 0;
   }
 
+  /* the rail toggle only makes sense for a rail */
+  .nav-toggle {
+    display: none;
+  }
+
   .nav-sub {
     display: none;
   }
@@ -673,13 +763,6 @@ td.ok   { color: var(--success); }
     padding: 0.35rem 0.55rem;
     font-size: 0.78rem;
     white-space: nowrap;
-  }
-
-  /* mobile as-of slot — grid area on the right */
-  .nav-asof-mobile {
-    display: flex;
-    align-items: center;
-    padding: 0 0.5rem;
   }
 
   .main {

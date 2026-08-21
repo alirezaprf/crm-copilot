@@ -219,7 +219,7 @@ function Section({
   const empty = count === 0;
   const isOpen = open && !empty;
   return (
-    <section className={`xp-section${isOpen ? " open" : ""}${empty ? " empty" : ""}`}>
+    <section className={`xp-section${isOpen ? " open" : ""}${empty ? " is-empty" : ""}`}>
       <button
         type="button"
         className="xp-section-head"
@@ -412,8 +412,8 @@ export function ExplorePage() {
   return (
     <div className="xp-page">
       <header className="xp-head">
-        <h1>کاوش داده</h1>
-        <p>نمای خام هر ۱۶ شیت بر اساس ERD. یک مشتری را انتخاب کنید.</p>
+        <h1>مشتریان</h1>
+        <p>هر مشتری با کل تاریخچه‌اش. یک مشتری را انتخاب کنید تا تایم‌لاین کاملش باز شود.</p>
         <nav className="xp-tools">
           <Link to="/explore/backtest">🔮 بک‌تست هشدار ریزش</Link>
           <Link to="/explore/reps">🌅 کیف فروشنده</Link>
@@ -677,7 +677,7 @@ function TimeMachine({
                 <div key={m} className={`xp-tm-bar${isDim(m) ? " dim" : ""}`} title={`${jalaliMonth(m)} — ${total} رویداد`}>
                   <i
                     style={{ height: total > 0 ? `${Math.max(8, (total / peak) * 100)}%` : "2px" }}
-                    className={t?.complaints ? "cmp" : total === 0 ? "empty" : undefined}
+                    className={t?.complaints ? "cmp" : total === 0 ? "is-empty" : undefined}
                   />
                 </div>
               );
@@ -2803,6 +2803,20 @@ export function ExploreCustomerPage() {
         loading={scrubbing}
       />
 
+      <Section
+        title="🕘 تایم‌لاین کامل"
+        sub="سه خط موازی: این مشتری، کارخانه، بازار — از تازه‌ترین به قدیمی‌ترین"
+        count={history.length}
+        defaultOpen
+      >
+        <HistoryTimeline
+          events={history}
+          start={c["Relationship_Start_Date"] as string | null}
+          status={c["Customer_Status"] as string | null}
+          complaintById={complaintById}
+        />
+      </Section>
+
       {data.metrics && <MetricsPanel m={data.metrics} monthly={data.monthly ?? []} />}
 
       <OfferRecoPanel id={id} />
@@ -3101,19 +3115,6 @@ export function ExploreCustomerPage() {
           rows={Object.values(data.products)}
           id={(p) => String(p["Product_ID"])}
           detail={(p) => <Fields rec={p} title="ردیف خام محصول" />}
-        />
-      </Section>
-
-      <Section
-        title="🕘 تایم‌لاین کامل"
-        sub="سه خط موازی: این مشتری، کارخانه، بازار — از تازه‌ترین به قدیمی‌ترین"
-        count={history.length}
-      >
-        <HistoryTimeline
-          events={history}
-          start={c["Relationship_Start_Date"] as string | null}
-          status={c["Customer_Status"] as string | null}
-          complaintById={complaintById}
         />
       </Section>
 

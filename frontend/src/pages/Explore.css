@@ -288,7 +288,7 @@
   border-radius: 1px 1px 0 0;
 }
 
-.xp-tm-bar i.empty {
+.xp-tm-bar i.is-empty {
   background: var(--line-hi);
   opacity: 0.6;
 }
@@ -687,7 +687,7 @@
   background: var(--surface-hi);
 }
 
-.xp-section.empty {
+.xp-section.is-empty {
   background: none;
   border-style: dashed;
   opacity: 0.6;
@@ -706,7 +706,7 @@
   visibility: hidden;
 }
 
-.xp-section.empty .xp-section-count {
+.xp-section.is-empty .xp-section-count {
   background: none;
   color: var(--ink-faint);
   font-weight: 500;
@@ -1427,8 +1427,11 @@ a.xp-tm-event {
   display: flex;
   align-items: center;
   gap: 0.8rem;
-  /* the gap itself — padding, not margin, so the background masks the rails */
-  padding-block: 1.15rem;
+  /* the gap itself — padding, not margin, so the background masks the rails.
+     Kept tight: most months here hold a single event, so a roomy divider costs
+     more height than the row it introduces. The is-mark separators below are
+     rare and do get the breathing room. */
+  padding-block: 0.5rem;
   background: var(--surface);
   position: relative;
 }
@@ -1460,12 +1463,21 @@ a.xp-tm-event {
   opacity: 0.55;
 }
 
+.xp-ht-month.is-mark {
+  padding-block: 1.15rem;
+}
+
 .xp-ht-month.is-mark .xp-ht-month-label {
   background: var(--mark-dim);
   border: 1px solid var(--mark);
   border-radius: 6px;
   padding: 0.3rem 0.7rem;
   color: var(--mark);
+  /* these carry three facts, not two words: on a narrow rail they have to wrap
+     or they run off the inline edge instead of shrinking */
+  flex-wrap: wrap;
+  white-space: normal;
+  min-width: 0;
 }
 
 .xp-ht-month.is-mark .xp-ht-month-label b,
