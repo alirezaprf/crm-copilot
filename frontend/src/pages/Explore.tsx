@@ -753,7 +753,8 @@ function TimeMachine({
 /* ── full history timeline ────────────────────────────────────────── */
 
 type EvKind =
-  | "sale" | "pay" | "bounce" | "complaint" | "resolved" | "offer" | "crm" | "dev" | "signal"
+  | "sale" | "pay" | "bounce" | "return" | "complaint" | "resolved" | "offer" | "offer_result"
+  | "crm" | "dev" | "dev_result" | "signal" | "sow"
   | "qc_fail" | "peer_complaint" | "complaint_spike" | "market" | "cost_jump";
 
 type Lane = "plant" | "main" | "market";
@@ -763,18 +764,23 @@ const EV_META: Record<EvKind, { icon: string; label: string; lane: Lane }> = {
   sale: { icon: "🧾", label: "فاکتور", lane: "main" },
   pay: { icon: "💰", label: "وصول", lane: "main" },
   bounce: { icon: "⛔", label: "چک برگشتی", lane: "main" },
+  return: { icon: "↩️", label: "برگشت کالا", lane: "main" },
   complaint: { icon: "⚠️", label: "شکایت", lane: "main" },
   resolved: { icon: "✅", label: "رفع شکایت", lane: "main" },
   offer: { icon: "🏷️", label: "آفر", lane: "main" },
+  offer_result: { icon: "🤝", label: "نتیجه آفر", lane: "main" },
   crm: { icon: "💬", label: "تماس CRM", lane: "main" },
   dev: { icon: "🔬", label: "درخواست توسعه", lane: "main" },
-  signal: { icon: "📡", label: "سیگنال این مشتری", lane: "main" },
+  dev_result: { icon: "📋", label: "تصمیم توسعه", lane: "main" },
+  // same sheet as the market lane's row, but these carry this Customer_ID
+  signal: { icon: "📡", label: "گزارش بازار (این مشتری)", lane: "main" },
+  sow: { icon: "📊", label: "تغییر سهم سبد", lane: "main" },
   // plant lane — what happened in the factory
   qc_fail: { icon: "🧪", label: "QC مردود", lane: "plant" },
   peer_complaint: { icon: "👥", label: "شکایت مشتری دیگر", lane: "plant" },
   complaint_spike: { icon: "📈", label: "موج شکایت کارخانه", lane: "plant" },
   // market lane — what happened outside
-  market: { icon: "🌍", label: "گزارش بازار", lane: "market" },
+  market: { icon: "🌍", label: "گزارش بازار (عمومی)", lane: "market" },
   cost_jump: { icon: "💵", label: "جهش هزینه", lane: "market" },
 };
 
@@ -788,7 +794,7 @@ const LANE_LABEL: Record<Lane, string> = {
 
 type Tone = "ok" | "warn" | "risk";
 /** a headline fact, coloured so it reads without being read */
-type Chip = { text: string; tone?: Tone };
+type Chip = { text: string; tone?: Tone; /** for "X → Y" runs the RTL page would reorder */ ltr?: boolean };
 /** a jump to another row of the graph — the edges between events */
 type EvLink = { to: string; label: string };
 type Ev = {
@@ -799,8 +805,11 @@ type Ev = {
   head: string;
   body?: string;
   chips?: Chip[];
-  /** 0–1 collected share of an invoice — the "how much is left" bar */
+  /** colours the whole row's dot and tag — for rows whose meaning is directional */
+  rowTone?: Tone;
+  /** 0–1 fill for the inline bar; barLabel says what it measures */
   bar?: number;
+  barLabel?: string;
   tag?: string;
   links?: EvLink[];
   /** label/value rows revealed when the row is clicked */
@@ -809,9 +818,13 @@ type Ev = {
   note?: string;
   /** set on invoice rows — lets the popover open the full line-item sheet */
   invoice?: ExploreInvoice;
+  /** superseded CRM versions, newest first — the panel shows what was changed */
+  versions?: Rec[];
 };
 
 const money = (v: unknown) => num(Number(v) || 0);
+/** 37 not 37.0, 37.5 stays 37.5 */
+const trim = (v: number) => String(Number(v.toFixed(1)));
 
 /** "۲ سال و ۷ ماه" between two ISO dates — same span in either calendar. */
 function spanText(a: string, b: string): string | null {
@@ -899,18 +912,25 @@ function buildHistory(d: ExploreBundle): Ev[] {
     .sort((a, b) => String(a.invoice_date).localeCompare(String(b.invoice_date)));
 
   for (const i of d.invoices) {
-    // profit is only honest over the lines that actually have a cost
+    // Profit is only computable over lines that carry some cost, and only
+    // *measured* over the ones with a real actual_costs row. The rest fall back
+    // to monthly_cost, which is a COSTING_PLAN figure set before the month ran —
+    // and that is the majority of revenue here, so the two must not look alike.
     const priced = i.lines.filter((l) => l.gross_profit != null);
     const profit = priced.reduce((a, l) => a + (l.gross_profit ?? 0), 0);
     const pricedRevenue = priced.reduce((a, l) => a + (l.total_amount ?? 0), 0);
-    const coverage = i.total_amount > 0 ? pricedRevenue / i.total_amount : 0;
+    const revBy = (src: ExploreLine["cost_source"]) =>
+      i.lines.filter((l) => l.cost_source === src).reduce((a, l) => a + (l.total_amount ?? 0), 0);
+    const actualRev = revBy("actual");
+    const share = (v: number) => (i.total_amount > 0 ? (v / i.total_amount) * 100 : 0);
+    const measured = share(actualRev);
     const margin = pricedRevenue > 0 ? (profit / pricedRevenue) * 100 : null;
 
     const chips: Chip[] = [];
-    if (coverage > 0) {
+    if (pricedRevenue > 0) {
       chips.push({
-        // "~" when some lines have no cost, so the number is never oversold
-        text: `${coverage < 0.999 ? "~" : ""}سود ${money(profit)}${margin != null ? ` · ${margin.toFixed(1)}%` : ""}`,
+        // "~" unless every rial of it rests on a measured cost
+        text: `${measured < 99.9 ? "~" : ""}سود ${money(profit)}${margin != null ? ` · ${margin.toFixed(1)}%` : ""}`,
         tone: profit >= 0 ? "ok" : "risk",
       });
     }
@@ -924,6 +944,7 @@ function buildHistory(d: ExploreBundle): Ev[] {
       body: `${num(i.line_count)} خط · ${num(i.quantity, 1)} kg`,
       chips,
       bar: i.total_amount > 0 ? Math.min(1, i.collected_amount / i.total_amount) : 0,
+      barLabel: "وصول شده",
       tag: PAY_LABEL[i.payment_status],
       links: [
         // two payments on one invoice are often the same amount — date them
@@ -937,8 +958,10 @@ function buildHistory(d: ExploreBundle): Ev[] {
         ["مبلغ فاکتور", money(i.total_amount)],
         ["وصول‌شده", money(i.collected_amount)],
         ["مانده", money(i.outstanding)],
-        ["سود ناخالص", coverage > 0 ? money(profit) : "هزینه‌ای ثبت نشده"],
-        ["پوشش هزینه", `${(coverage * 100).toFixed(0)}% از مبلغ فاکتور`],
+        ["سود ناخالص", pricedRevenue > 0 ? money(profit) : "هزینه‌ای ثبت نشده"],
+        ["هزینه واقعی", `${measured.toFixed(0)}% از مبلغ فاکتور`],
+        ["هزینه برآوردی (پلن)", `${share(revBy("estimate")).toFixed(0)}%`],
+        ["بدون هزینه", `${share(revBy("none")).toFixed(0)}%`],
         ["مقدار", `${num(i.quantity, 1)} kg`],
         ["سررسید", val(i.due_date)],
         ["تعداد وصول", num(i.collection_count)],
@@ -947,6 +970,32 @@ function buildHistory(d: ExploreBundle): Ev[] {
         ["شکایت متصل", i.complaint_ids.length ? i.complaint_ids.join("، ") : "ندارد"],
       ],
     });
+
+    // A return is a real customer event. It only exists inside the actual-cost
+    // record (Returned_Amount / Returned_Qty), so until now it showed up purely
+    // as a silent subtraction in gross profit.
+    for (const l of i.lines) {
+      if (l.returned_amount <= 0 || !l.cost_record) continue;
+      const qty = Number(l.cost_record["Returned_Qty"]);
+      push(l.cost_record["Cost_Close_Date"], {
+        id: `ret:${val(l.cost_record["Cost_Record_ID"])}`,
+        kind: "return",
+        head: `برگشت کالا ${money(l.returned_amount)}`,
+        body: `محصول ${val(l.product_id)} · لات ${val(l.lot_id)}`,
+        chips: Number.isFinite(qty) && qty > 0 ? [{ text: `${num(qty, 1)} kg برگشتی`, tone: "risk" }] : [],
+        links: [{ to: `inv:${i.invoice_no}`, label: `فاکتور ${i.invoice_no}` }],
+        more: [
+          ["Cost_Record_ID", val(l.cost_record["Cost_Record_ID"])],
+          ["Sales_Line_ID", l.sales_line_id],
+          ["مبلغ برگشتی", money(l.returned_amount)],
+          ["مقدار برگشتی", `${num(qty, 1)} kg`],
+          ["مبلغ خط فروش", money(l.total_amount)],
+          ["محصول", val(l.product_id)],
+          ["لات", val(l.lot_id)],
+          ["تاریخ بستن هزینه", val(l.cost_record["Cost_Close_Date"])],
+        ],
+      });
+    }
 
     // running balance, so each payment says how much is still owed
     const paid = [...i.collections].sort((a, b) =>
@@ -970,6 +1019,7 @@ function buildHistory(d: ExploreBundle): Ev[] {
             : { text: "تسویه شد", tone: "ok" },
         ],
         bar: i.total_amount > 0 ? Math.min(1, sofar / i.total_amount) : 0,
+        barLabel: "وصول شده",
         tag: Number.isFinite(delay) && delay > 0 ? `${num(delay)} روز تأخیر` : undefined,
         more: [
           ["Collection_ID", val(c["Collection_ID"])],
@@ -1073,6 +1123,9 @@ function buildHistory(d: ExploreBundle): Ev[] {
   for (const o of d.offers) {
     const disc = Number(o["Offer_Discount_Pct"]);
     const result = o["Result"] ? String(o["Result"]) : null;
+    const decided = String(o["Decision_At"] ?? "").slice(0, 10);
+    const offered = String(o["Offer_Date"] ?? "").slice(0, 10);
+    const wait = decided && offered ? daysBetween(offered, decided) : null;
     push(o["Offer_Date"], {
       id: `off:${val(o["Offer_ID"])}`,
       kind: "offer",
@@ -1081,8 +1134,19 @@ function buildHistory(d: ExploreBundle): Ev[] {
       chips: Number.isFinite(disc)
         ? [{ text: `تخفیف ${(disc * 100).toFixed(1)}%`, tone: disc > 0.05 ? "risk" : "warn" }]
         : [],
-      tag: result ?? "بدون تصمیم",
-      links: firstBuyAfter(byDate, productsOfInvoice, o["Product_ID"], o["Offer_Date"]),
+      // no Decision_At means no answer yet — Result still reads "درحال مذاکره",
+      // and the as-of view blanks it entirely. Never state the outcome here:
+      // decided offers were answered a median 17 days later, never same-day.
+      tag: decided ? undefined : result ?? "بدون تصمیم",
+      links: [
+        ...(decided && result
+          ? [{
+              to: `res-off:${val(o["Offer_ID"])}`,
+              label: wait == null ? "نتیجه" : `نتیجه ${num(wait)} روز بعد`,
+            }]
+          : []),
+        ...firstBuyAfter(byDate, productsOfInvoice, o["Product_ID"], o["Offer_Date"]),
+      ],
       more: [
         ["Offer_ID", val(o["Offer_ID"])],
         ["محصول", val(o["Product_ID"])],
@@ -1095,15 +1159,49 @@ function buildHistory(d: ExploreBundle): Ev[] {
         ["تاریخ تصمیم", val(o["Decision_At"])],
       ],
     });
+
+    // the answer, on the day it actually came
+    if (decided && result) {
+      const good = result === "قبول";
+      push(o["Decision_At"], {
+        id: `res-off:${val(o["Offer_ID"])}`,
+        kind: "offer_result",
+        head: `آفر ${val(o["Offer_ID"])} — ${result}`,
+        body: `${val(o["Offer_Type"])} · ${val(o["Offer_Reason"])}`,
+        rowTone: good ? "ok" : result === "رد" ? "risk" : "warn",
+        chips: [
+          ...(wait != null ? [{ text: `${num(wait)} روز پس از آفر`, tone: "warn" as Tone }] : []),
+        ],
+        tag: result,
+        links: [{ to: `off:${val(o["Offer_ID"])}`, label: `آفر ${val(o["Offer_ID"])}` }],
+        more: [
+          ["Offer_ID", val(o["Offer_ID"])],
+          ["نتیجه", result],
+          ["تاریخ آفر", val(o["Offer_Date"])],
+          ["تاریخ تصمیم", val(o["Decision_At"])],
+          ["فاصله", wait == null ? "—" : `${num(wait)} روز`],
+          ["محصول", val(o["Product_ID"])],
+          ["قیمت پیشنهادی", money(o["Offered_Price_per_unit"])],
+        ],
+      });
+    }
   }
 
   for (const r of d.crm) {
+    // versions arrive newest first, so anything past the first is superseded
+    const older = r.versions.slice(1);
     push(r.event_time, {
       id: `crm:${r.interaction_id}`,
       kind: "crm",
       head: val(r.interaction_type),
       body: val(r.summary_text),
-      chips: r.next_action ? [{ text: `اقدام بعدی: ${val(r.next_action)}`, tone: "warn" }] : [],
+      versions: older,
+      chips: [
+        ...(older.length > 0
+          ? [{ text: `${num(older.length)} نسخه قبلی`, tone: "warn" as Tone }]
+          : []),
+        ...(r.next_action ? [{ text: `اقدام بعدی: ${val(r.next_action)}`, tone: "warn" as Tone }] : []),
+      ],
       note: r.summary_text ? val(r.summary_text) : undefined,
       more: [
         ["Interaction_ID", r.interaction_id],
@@ -1118,12 +1216,22 @@ function buildHistory(d: ExploreBundle): Ev[] {
   }
 
   for (const r of d.dev_requests) {
+    const decidedAt = String(r["Decision_At"] ?? "").slice(0, 10);
+    const openedAt = String(r["Created_At"] ?? "").slice(0, 10);
+    const took = decidedAt && openedAt ? daysBetween(openedAt, decidedAt) : null;
     push(r["Created_At"], {
       id: `dev:${val(r["Request_ID"])}`,
       kind: "dev",
       head: `${val(r["Request_Type"])} — ${val(r["Product_ID"])}`,
       body: val(r["Requirement_Text"]),
-      tag: val(r["Status"]),
+      // Status only reaches its final value at Decision_At, a median 59 days on
+      tag: decidedAt ? undefined : val(r["Status"]),
+      links: decidedAt
+        ? [{
+            to: `res-dev:${val(r["Request_ID"])}`,
+            label: took == null ? "تصمیم" : `تصمیم ${num(took)} روز بعد`,
+          }]
+        : [],
       note: r["Requirement_Text"] ? val(r["Requirement_Text"]) : undefined,
       more: [
         ["Request_ID", val(r["Request_ID"])],
@@ -1134,6 +1242,29 @@ function buildHistory(d: ExploreBundle): Ev[] {
         ["تاریخ تصمیم", val(r["Decision_At"])],
       ],
     });
+
+    if (decidedAt) {
+      const rejected = String(r["Status"]) === "فنی رد";
+      push(r["Decision_At"], {
+        id: `res-dev:${val(r["Request_ID"])}`,
+        kind: "dev_result",
+        head: `${val(r["Request_ID"])} — ${val(r["Status"])}`,
+        body: `${val(r["Request_Type"])} · ${val(r["Product_ID"])}`,
+        rowTone: rejected ? "risk" : "ok",
+        chips: took != null ? [{ text: `${num(took)} روز بررسی`, tone: "warn" }] : [],
+        tag: val(r["Status"]),
+        links: [{ to: `dev:${val(r["Request_ID"])}`, label: `درخواست ${val(r["Request_ID"])}` }],
+        more: [
+          ["Request_ID", val(r["Request_ID"])],
+          ["وضعیت نهایی", val(r["Status"])],
+          ["ثبت درخواست", val(r["Created_At"])],
+          ["تاریخ تصمیم", val(r["Decision_At"])],
+          ["طول بررسی", took == null ? "—" : `${num(took)} روز`],
+          ["واحد", val(r["Owner_Unit"])],
+          ["محصول", val(r["Product_ID"])],
+        ],
+      });
+    }
   }
 
   for (const r of d.market_signals) {
@@ -1151,6 +1282,52 @@ function buildHistory(d: ExploreBundle): Ev[] {
         ["شاخص قیمت", val(r["Price_Index"])],
         ["تغییر تقاضا", val(r["Demand_Change"])],
         ["روند بازار", val(r["Market_Trend"])],
+      ],
+    });
+  }
+
+  // Show changes in share of wallet, including moves to and from zero.
+  const wallet = d.share_of_wallet
+    .map((r) => {
+      const month = String(r["Month_Key"] ?? "");
+      const total = Number(r["Estimated_Total_Purchase"]);
+      const mine = Number(r["Company_Purchase"]);
+      const share = Number.isFinite(total) && total > 0 ? (mine / total) * 100 : null;
+      return { month, share, raw: r };
+    })
+    .filter((x) => /^\d{4}-\d{2}$/.test(x.month) && x.share != null)
+    .sort((a, b) => a.month.localeCompare(b.month));
+
+  for (let i = 1; i < wallet.length; i++) {
+    const now = wallet[i];
+    const was = wallet[i - 1];
+    const delta = now.share! - was.share!;
+    if (Math.abs(delta) < 0.05) continue; // unchanged — including 0 -> 0
+    const down = delta < 0;
+    // mid-month: a Gregorian month-end lands in the *next* Jalali month, which
+    // would file the row under a separator that disagrees with its own label
+    push(`${now.month}-15`, {
+      id: `sow:${now.month}`,
+      kind: "sow",
+      head: "سهم سبد",
+      body: `رقیب اصلی ${val(now.raw["Main_Competitor"])}`,
+      rowTone: down ? "risk" : "ok",
+      chips: [
+        { text: `${trim(was.share!)}% → ${trim(now.share!)}%`, tone: down ? "risk" : "ok", ltr: true },
+      ],
+      links: (invoicesByMonth.get(now.month) ?? []).map((iv) => ({
+        to: `inv:${iv.invoice_no}`,
+        label: `فاکتور همان ماه: ${iv.invoice_no}`,
+      })),
+      more: [
+        ["ماه", val(now.month)],
+        ["خرید از شرکت", money(now.raw["Company_Purchase"])],
+        ["برآورد کل خرید", money(now.raw["Estimated_Total_Purchase"])],
+        ["سهم این ماه", `${now.share!.toFixed(1)}%`],
+        ["سهم ماه قبل", `${was.share!.toFixed(1)}% (${val(was.month)})`],
+        ["تغییر", `${down ? "-" : "+"}${Math.abs(delta).toFixed(1)} واحد`],
+        ["رقیب اصلی", val(now.raw["Main_Competitor"])],
+        ["منبع برآورد", val(now.raw["Estimate_Source"])],
       ],
     });
   }
@@ -1347,7 +1524,7 @@ function buildContext(rows: ContextEvent[], ix: HistoryIndex): Ev[] {
         body: `ماه ${val(r["month"])}`,
         chips: [
           { text: `${up ? "+" : ""}${(change * 100).toFixed(1)}%`, tone: up ? "risk" : "ok" },
-          { text: `${money(r["prev_cost"])} ← ${money(r["cost"])}`, tone: undefined },
+          { text: `${money(r["prev_cost"])} → ${money(r["cost"])}`, ltr: true },
         ],
         links: (ix.invoicesByMonth.get(String(r["month"])) ?? [])
           .filter((i) => ix.productsOfInvoice.get(i.invoice_no)?.has(String(r["product_id"])))
@@ -1366,6 +1543,48 @@ function buildContext(rows: ContextEvent[], ix: HistoryIndex): Ev[] {
 }
 
 const HT_PAGE = 60;
+
+/* ── silences ─────────────────────────────────────────────────────── */
+/* A stretch with no contact at all. The threshold is relative, because these
+   customers are dense: across the whole book the median interval between two
+   touchpoints is 7 days and even the slowest customer averages 32, so an
+   absolute cut-off would flag normal cadence for nobody and miss nothing. The
+   guards below are the ones that mattered when the rule was tested against the
+   workbook — thin histories produce a meaningless "rhythm". */
+const GAP_MIN_DAYS = 90;      // never call anything shorter a silence
+const GAP_MULTIPLE = 3;       // and it must be this many times their own rhythm
+const GAP_MIN_EVENTS = 12;    // fewer touchpoints than this and a median is noise
+const GAP_MIN_SPAN = 365;     // and their history has to be long enough to have one
+
+/** kinds that count as the customer touching us — the same set the rule was
+ *  measured on. Our own follow-ups (resolutions, decisions) are not contact. */
+const TOUCH: EvKind[] = ["sale", "pay", "bounce", "complaint", "crm", "offer", "dev"];
+
+type Gap = { start: string; end: string; days: number; rhythm: number };
+
+function findGaps(events: Ev[]): Gap[] {
+  const days = [...new Set(events.filter((e) => TOUCH.includes(e.kind)).map((e) => e.date))].sort();
+  if (days.length < GAP_MIN_EVENTS) return [];
+  const span = daysBetween(days[0], days[days.length - 1]);
+  if (span == null || span < GAP_MIN_SPAN) return [];
+
+  const diffs: number[] = [];
+  for (let i = 1; i < days.length; i++) diffs.push(daysBetween(days[i - 1], days[i]) ?? 0);
+  const sorted = [...diffs].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  const rhythm = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  if (rhythm <= 0) return []; // no rhythm to be unusual against
+
+  const out: Gap[] = [];
+  for (let i = 1; i < days.length; i++) {
+    const d = diffs[i - 1];
+    if (d > GAP_MIN_DAYS && d > rhythm * GAP_MULTIPLE) {
+      out.push({ start: days[i - 1], end: days[i], days: d, rhythm });
+    }
+  }
+  // newest first, to walk alongside the rendered stream
+  return out.sort((a, b) => b.start.localeCompare(a.start));
+}
 
 // the two markers are jump targets too, so they need anchors like any row
 const MARK_START = "mark:start";
@@ -1393,7 +1612,7 @@ function EvRow({
   return (
     <li
       data-ev={ev.id}
-      className={`xp-ht-item ${ev.kind} lane-${lane}${open ? " open" : ""}${flash ? " flash" : ""}`}
+      className={`xp-ht-item ${ev.kind} lane-${lane}${ev.rowTone ? ` tone-${ev.rowTone}` : ""}${open ? " open" : ""}${flash ? " flash" : ""}`}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={() => onOpen(open ? null : id)}
     >
@@ -1406,7 +1625,13 @@ function EvRow({
           <span className="xp-ht-sub">
             {ev.body}
             {ev.chips?.map((c, ci) => (
-              <b key={ci} className={`xp-ht-chip${c.tone ? ` ${c.tone}` : ""}`}>{c.text}</b>
+              <b
+                key={ci}
+                dir={c.ltr ? "ltr" : undefined}
+                className={`xp-ht-chip${c.tone ? ` ${c.tone}` : ""}`}
+              >
+                {c.text}
+              </b>
             ))}
             {ev.links?.slice(0, 2).map((l) => (
               <button
@@ -1429,7 +1654,11 @@ function EvRow({
           </span>
         )}
         {ev.bar != null && (
-          <span className="xp-ht-bar" title={`${(ev.bar * 100).toFixed(0)}% وصول شده`} aria-hidden="true">
+          <span
+            className="xp-ht-bar"
+            title={`${(ev.bar * 100).toFixed(0)}% ${ev.barLabel ?? ""}`}
+            aria-hidden="true"
+          >
             <i style={{ inlineSize: `${ev.bar * 100}%` }} />
           </span>
         )}
@@ -1459,6 +1688,22 @@ function EvRow({
               🧾 اقلام فاکتور — {num(ev.invoice.lines.length)} خط فروش
             </button>
           )}
+          {ev.versions && ev.versions.length > 0 && (
+            <div className="xp-ht-pop-vers">
+              <b>نسخه‌های قبلی ({num(ev.versions.length)})</b>
+              {ev.versions.map((v, vi) => (
+                <div key={vi} className="xp-ht-ver">
+                  <span className="xp-ht-ver-head">
+                    <span className="mono">نسخه {val(v["Record_Version"])}</span>
+                    <span>{val(v["Record_Status"])}</span>
+                    <span className="mono">{val(v["Updated_At"] ?? v["Event_Time"])}</span>
+                  </span>
+                  <p>{val(v["Summary_Text"])}</p>
+                  {v["Next_Action"] ? <p className="xp-note">اقدام بعدی: {val(v["Next_Action"])}</p> : null}
+                </div>
+              ))}
+            </div>
+          )}
           {ev.links && ev.links.length > 0 && (
             <div className="xp-ht-pop-links">
               <b>رویدادهای مرتبط</b>
@@ -1485,6 +1730,8 @@ const EvStream = forwardRef<HTMLOListElement, {
   end?: string | null;
   /** Customer_Status: an explicitly inactive customer gets the red marker */
   idle?: boolean;
+  /** stretches with no contact, newest first */
+  gaps?: Gap[];
   /** whether `events` is the whole filtered set, or a paged slice of it */
   complete: boolean;
   open: string | null;
@@ -1493,7 +1740,7 @@ const EvStream = forwardRef<HTMLOListElement, {
   onJump: (to: string) => void;
   onInvoice: (inv: ExploreInvoice) => void;
 }>(function EvStream(
-  { events, start, end, idle, complete, open, flash, onOpen, onJump, onInvoice },
+  { events, start, end, idle, gaps, complete, open, flash, onOpen, onJump, onInvoice },
   ref,
 ) {
   // group consecutive events by Jalali month, since that is what the row shows
@@ -1556,6 +1803,26 @@ const EvStream = forwardRef<HTMLOListElement, {
     </li>
   );
 
+  // Rows run newest -> oldest and gaps are sorted to match, so one pointer walks
+  // both. The marker goes at the *top* of the silence — directly under the
+  // touchpoint that ended it — so it explains the jump the reader just made.
+  // Plant and market rows still appear below it: those lanes kept producing
+  // while the customer said nothing, which is the whole point of the label.
+  const pending = [...(gaps ?? [])];
+  const gapBefore = (date: string) => {
+    const out: Gap[] = [];
+    while (pending.length && date < pending[0].end) out.push(pending.shift()!);
+    return out;
+  };
+  const gapMark = (g: Gap) => (
+    <li key={`gap-${g.start}`} className="xp-ht-month is-mark is-gap">
+      <span className="xp-ht-month-label">
+        <b>🔇 {num(g.days)} روز سکوت مشتری</b>
+        <span>معمولاً هر {num(g.rhythm, 1)} روز تماس داشت</span>
+      </span>
+    </li>
+  );
+
   return (
     <ol className="xp-ht" ref={ref}>
       <i className="xp-ht-rail is-plant" aria-hidden="true" />
@@ -1572,6 +1839,7 @@ const EvStream = forwardRef<HTMLOListElement, {
           </li>
           {g.items.map(([e, key], ii) => (
             <Fragment key={key}>
+              {gapBefore(e.date).map(gapMark)}
               {gi === atGroup && ii === atItem && marker}
               <EvRow
                 ev={e}
@@ -1662,6 +1930,8 @@ function HistoryTimeline({
   // move where this customer's record actually stops
   const end = events[0]?.date ?? null;
   const idle = status === "غیرفعال";
+  // from the whole history: hiding a kind must not invent or erase a silence
+  const gaps = useMemo(() => findGaps(events), [events]);
 
   // a link can point past the paging cut-off — render that far, then scroll
   function jump(to: string) {
@@ -1779,6 +2049,7 @@ function HistoryTimeline({
         start={start}
         end={end}
         idle={idle}
+        gaps={gaps}
         complete={kept.length <= shown}
         open={open}
         flash={flash}
@@ -1797,6 +2068,7 @@ function HistoryTimeline({
           start={start}
           end={end}
           idle={idle}
+          gaps={gaps}
           legend={legend}
           onInvoice={setInvoice}
           paused={invoice != null}
@@ -1861,6 +2133,7 @@ function TimelineModal({
   start,
   end,
   idle,
+  gaps,
   legend,
   onInvoice,
   paused,
@@ -1870,6 +2143,7 @@ function TimelineModal({
   start?: string | null;
   end?: string | null;
   idle?: boolean;
+  gaps?: Gap[];
   legend: (onJump: (to: string) => void) => ReactNode;
   onInvoice: (inv: ExploreInvoice) => void;
   /** an invoice sheet is stacked on top — let it own Esc and the backdrop */
@@ -1958,6 +2232,7 @@ function TimelineModal({
               start={start}
               end={end}
               idle={idle}
+              gaps={gaps}
               complete
               open={open}
               flash={flash}

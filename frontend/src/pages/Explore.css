@@ -1479,6 +1479,20 @@ a.xp-tm-event {
 /* explicitly inactive — the record does not just stop, it ended */
 .xp-ht-month.is-end.is-idle { --mark: var(--risk); --mark-dim: var(--risk-dim); }
 
+/* a silence: dashed, because it marks an absence rather than an event */
+.xp-ht-month.is-gap { --mark: var(--warn); --mark-dim: var(--warn-dim); }
+
+.xp-ht-month.is-gap::before,
+.xp-ht-month.is-gap::after {
+  height: 0;
+  border-block-start: 2px dashed var(--mark);
+  background: none;
+}
+
+.xp-ht-month.is-gap .xp-ht-month-label {
+  border-style: dashed;
+}
+
 /* the same two markers, as jump chips in the legend */
 .xp-ht-key.is-mark {
   color: var(--mark);
@@ -1645,6 +1659,45 @@ a.xp-tm-event {
   cursor: pointer;
 }
 
+/* superseded CRM versions — what the record said before it was corrected */
+.xp-ht-pop-vers {
+  margin-block-start: 0.55rem;
+  padding-block-start: 0.45rem;
+  border-block-start: 1px dashed var(--line);
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.xp-ht-pop-vers > b {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-faint);
+  margin-block-end: 0.35rem;
+}
+
+.xp-ht-ver {
+  border-inline-start: 2px solid var(--line-hi);
+  padding-inline-start: 0.5rem;
+  margin-block-end: 0.45rem;
+}
+
+.xp-ht-ver-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--ink-dim);
+}
+
+.xp-ht-ver p {
+  margin: 0.2rem 0 0;
+  font-size: 0.74rem;
+  line-height: 1.6;
+  color: var(--ink-dim);
+}
+
 .xp-ht-pop-links {
   display: flex;
   flex-wrap: wrap;
@@ -1798,24 +1851,36 @@ a.xp-tm-event {
 .xp-ht-item.crm,             .xp-ht-key.crm             { --ev: #3b82f6; }
 .xp-ht-item.dev,             .xp-ht-key.dev             { --ev: #a78bfa; }
 .xp-ht-item.signal,          .xp-ht-key.signal          { --ev: var(--ink-faint); }
+.xp-ht-item.sow,             .xp-ht-key.sow             { --ev: #14b8a6; }
+.xp-ht-item.return,          .xp-ht-key.return          { --ev: var(--risk); }
+.xp-ht-item.offer_result,    .xp-ht-key.offer_result    { --ev: var(--warn); }
+.xp-ht-item.dev_result,      .xp-ht-key.dev_result      { --ev: #a78bfa; }
 .xp-ht-item.qc_fail,         .xp-ht-key.qc_fail         { --ev: var(--risk); }
 .xp-ht-item.peer_complaint,  .xp-ht-key.peer_complaint  { --ev: #f0883e; }
 .xp-ht-item.complaint_spike, .xp-ht-key.complaint_spike { --ev: var(--warn); }
 .xp-ht-item.market,          .xp-ht-key.market          { --ev: #3b82f6; }
 .xp-ht-item.cost_jump,       .xp-ht-key.cost_jump       { --ev: #a78bfa; }
 
+/* a row whose whole meaning is a direction — share of wallet moving — colours
+   its dot and tag by that direction rather than by its kind */
+.xp-ht-item.tone-risk { --ev: var(--risk); }
+.xp-ht-item.tone-ok   { --ev: var(--success); }
+
 /* only the kinds that mean trouble get a tint, so red still stands out */
 .xp-ht-item.complaint,
 .xp-ht-item.bounce,
+.xp-ht-item.return,
 .xp-ht-item.qc_fail {
   background: var(--risk-dim);
 }
 
 .xp-ht-item.complaint:hover,
 .xp-ht-item.bounce:hover,
+.xp-ht-item.return:hover,
 .xp-ht-item.qc_fail:hover,
 .xp-ht-item.complaint.open,
 .xp-ht-item.bounce.open,
+.xp-ht-item.return.open,
 .xp-ht-item.qc_fail.open {
   background: rgba(224, 82, 82, 0.2);
 }

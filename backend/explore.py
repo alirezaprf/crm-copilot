@@ -43,11 +43,18 @@ INTERACTIONS = (
 )
 
 
-def _month_end(month: str) -> str | None:
-    """YYYY-MM -> last day of that month, for putting monthly rows on a date axis."""
+def _month_mid(month: str) -> str | None:
+    """YYYY-MM -> mid-month, for putting a monthly row on a date axis.
+
+    Mid-month, not month-end: the UI renders dates in the Jalali calendar, whose
+    months start around the 21st of a Gregorian one. A Gregorian month-end always
+    falls into the *next* Jalali month, so the row would file itself under a
+    separator that disagrees with its own label. The midpoint always lands in the
+    Jalali month that covers most of it.
+    """
     if not month or len(month) < 7 or month[4] != "-":
         return None
-    return (pd.Timestamp(f"{month}-01") + pd.offsets.MonthEnd(0)).strftime("%Y-%m-%d")
+    return f"{month}-15"
 
 
 def _num(s: pd.Series) -> pd.Series:
@@ -133,13 +140,15 @@ def customer_index(raw: dict) -> list[dict]:
             ("invoices", "invoices"),
             ("collections", "collections"),
             ("complaints", "complaints"),
-            ("crm", "crm"),
             ("offers", "offers"),
             ("dev_requests", "dev_requests"),
             ("sow_months", "share_of_wallet"),
             ("signals", "market_signals"),
         )
     }
+    # CRM is the one versioned sheet: a corrected interaction is a second row.
+    crm = raw["crm"]
+    counts["crm"] = crm.groupby(crm["Customer_ID"].astype(str))["Interaction_ID"].nunique()
 
     # newest real touchpoint per customer, and which kind it was — a customer
     # last heard from through a complaint reads very differently from one last
@@ -317,7 +326,7 @@ def context_events(raw: dict, customer_id: str, lines: list[dict], ts=None) -> l
                     out.append({
                         "kind": "complaint_spike",
                         "lane": "plant",
-                        "date": _month_end(str(month)),
+                        "date": _month_mid(str(month)),
                         "month": str(month),
                         "count": int(count),
                         "median": median,
@@ -369,7 +378,7 @@ def context_events(raw: dict, customer_id: str, lines: list[dict], ts=None) -> l
                 out.append({
                     "kind": "cost_jump",
                     "lane": "market",
-                    "date": _month_end(str(r.get("Month_Key"))),
+                    "date": _month_mid(str(r.get("Month_Key"))),
                     "month": r.get("Month_Key"),
                     "product_id": r.get("Product_ID"),
                     "cost": r.get("cost"),
