@@ -380,6 +380,7 @@ def test_api_tiny_engine():
     client = TestClient(api.app)
     h = client.get("/health").json()
     assert h["ok"] is True
+    assert h["min_as_of"] <= h["max_as_of"]
     home = client.get("/home").json()
     assert "at_risk" in home
     c = client.get("/customers/C1").json()
@@ -397,6 +398,8 @@ def test_xlsx_smoke():
     health = e.health()
     assert health["rows"]["customers"] == 48
     assert health["rows"]["products"] == 12
+    assert health["min_as_of"] == "2020-12-01"
+    assert health["max_as_of"] == "2023-12-31"
     snap = e.snapshot()
     home = snap["home"]
     assert len(home["at_risk"]) <= 10

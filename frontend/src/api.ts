@@ -12,6 +12,16 @@ function qs(asOf: string | null | undefined) {
   return asOf ? `?as_of=${encodeURIComponent(asOf)}` : "";
 }
 
+export type DatasetRange = {
+  min_as_of: string | null;
+  max_as_of: string | null;
+  default_as_of: string;
+};
+
+export function fetchDatasetRange() {
+  return get<DatasetRange>("/health");
+}
+
 export type HomeRow = {
   customer_id: string;
   segment: string;

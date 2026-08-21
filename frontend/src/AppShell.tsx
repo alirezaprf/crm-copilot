@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { L } from "./labels";
-import { GlobalProgressProvider } from "./GlobalProgress";
+import { useAsOf } from "./AsOfContext";
+import { jalali } from "./format";
 
 function IconTarget() {
   return (
@@ -38,6 +39,59 @@ function IconChevron() {
 }
 
 const NAV_KEY = "nav-collapsed";
+
+const DAY_MS = 86_400_000;
+
+function dayNumber(iso: string): number {
+  return Math.round(Date.parse(`${iso}T00:00:00Z`) / DAY_MS);
+}
+
+function isoDay(day: number): string {
+  return new Date(day * DAY_MS).toISOString().slice(0, 10);
+}
+
+function GlobalAsOfBar() {
+  const { asOf, setAsOf, range } = useAsOf();
+  if (!range || !asOf) return null;
+  const start = dayNumber(range.start);
+  const end = dayNumber(range.end);
+  const current = Math.min(end, Math.max(start, dayNumber(asOf)));
+
+  return (
+    <section className="global-asof" aria-label="تاریخ مرجع کل برنامه">
+      <div className="global-asof-head">
+        <strong>ماشین زمان سراسری</strong>
+        <span>وضعیت تا <b className="mono">{jalali(asOf)}</b></span>
+        <input
+          type="date"
+          min={range.start}
+          max={range.end}
+          value={asOf}
+          aria-label="تاریخ مرجع"
+          onChange={(event) => setAsOf(event.target.value || range.end)}
+        />
+        {asOf !== range.end && (
+          <button type="button" onClick={() => setAsOf(range.end)}>رفتن به اکنون داده</button>
+        )}
+      </div>
+      <div className="global-asof-slider" dir="ltr">
+        <input
+          type="range"
+          min={start}
+          max={end}
+          value={current}
+          aria-label="حرکت در تاریخ داده"
+          aria-valuetext={jalali(asOf)}
+          onChange={(event) => setAsOf(isoDay(Number(event.target.value)))}
+        />
+        <div className="global-asof-axis mono">
+          <span>{jalali(range.start)}</span>
+          <span>{jalali(range.end)}</span>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 // AppShell is the layout for every route, so a storage read that throws here
 // blanks the whole app. Blocked site data is worth a forgotten preference, not
@@ -92,9 +146,8 @@ export function AppShell() {
         </div>
       </nav>
       <main className="main" id="main-content">
-        <GlobalProgressProvider>
-          <Outlet />
-        </GlobalProgressProvider>
+        <GlobalAsOfBar />
+        <Outlet />
       </main>
     </div>
   );

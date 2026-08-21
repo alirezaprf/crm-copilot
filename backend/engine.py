@@ -931,8 +931,17 @@ class Engine:
         return snap
 
     def health(self) -> dict:
+        available = [
+            pd.to_datetime(df["Available_At"], errors="coerce").dropna()
+            for df in self.raw.values()
+            if "Available_At" in df.columns
+        ]
+        available = [series for series in available if not series.empty]
+        all_available = pd.concat(available) if available else pd.Series(dtype="datetime64[ns]")
         return {
             "ok": True,
             "default_as_of": self.default_as_of.strftime("%Y-%m-%d"),
+            "min_as_of": None if all_available.empty else all_available.min().strftime("%Y-%m-%d"),
+            "max_as_of": None if all_available.empty else all_available.max().strftime("%Y-%m-%d"),
             "rows": {name: int(len(df)) for name, df in self.raw.items()},
         }

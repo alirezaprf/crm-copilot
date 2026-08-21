@@ -37,7 +37,7 @@ import {
 } from "../api";
 import { jalali, jalaliMonth, jalaliMonthName, num } from "../format";
 import { CustomerAgent } from "./CustomerAgent";
-import { useGlobalProgress } from "../GlobalProgress";
+import { useAsOf } from "../AsOfContext";
 import "./Explore.css";
 
 /* ── primitives ───────────────────────────────────────────────────── */
@@ -257,77 +257,10 @@ const LAST_KIND: Record<string, { icon: string; label: string }> = {
   dev_request: { icon: "🔬", label: "درخواست توسعه" },
 };
 
-/**
- * Customer-list time machine: the data history cut into 10 equal-volume slices.
- * Drag (or click a slice) to re-render the list as it was known on that date;
- * the last slice is the live view.
- */
-function IndexScrubber({
-  stops,
-  asOf,
-  onChange,
-  loading,
-}: {
-  stops: string[];
-  asOf: string | null;
-  onChange: (v: string | null) => void;
-  loading: boolean;
-}) {
-  if (stops.length === 0) return null;
-  const max = stops.length - 1; // last slice = whole history
-  const found = asOf ? stops.indexOf(asOf) : -1;
-  const value = found >= 0 ? found : max;
-  const pick = (v: number) => onChange(v >= max ? null : stops[v]);
-
-  return (
-    <div className={`xp-scrub${loading ? " loading" : ""}`}>
-      <div className="xp-tm-head">
-        <span className="xp-tm-title">⏱️ ماشین زمان</span>
-        <span className="xp-tm-label mono">{asOf ? `تا ${jalali(asOf)}` : "کل تاریخچه"}</span>
-        <span className="xp-scrub-step">
-          گام {num(value + 1)} از {num(stops.length)}
-        </span>
-        {asOf && (
-          <button type="button" className="xp-tm-reset" onClick={() => onChange(null)}>
-            نمایش همه
-          </button>
-        )}
-      </div>
-      {/* time flows left→right; dates are numeric/LTR content */}
-      <div className="xp-scrub-strip" dir="ltr">
-        <div className="xp-scrub-slices">
-          {stops.map((d, i) => (
-            <button
-              key={d}
-              type="button"
-              className={`xp-scrub-slice${i <= value ? " on" : ""}${i === value ? " now" : ""}`}
-              title={i === max ? "کل تاریخچه" : `تا ${jalali(d)}`}
-              onClick={() => pick(i)}
-            >
-              <span className="mono">{i === max ? "الان" : jalaliMonth(d)}</span>
-            </button>
-          ))}
-        </div>
-        <input
-          type="range"
-          min={0}
-          max={max}
-          value={value}
-          aria-label="ماشین زمان"
-          aria-valuetext={asOf ? jalali(asOf) : "کل تاریخچه"}
-          onChange={(e) => pick(Number(e.target.value))}
-        />
-      </div>
-    </div>
-  );
-}
-
 export function ExplorePage() {
   const nav = useNavigate();
   const [rows, setRows] = useState<ExploreIndexRow[] | null>(null);
-  const [stops, setStops] = useState<string[]>([]);
-  const [asOf, setAsOf] = useState<string | null>(null);
-  const [scrubbing, setScrubbing] = useState(false);
+  const { asOf, range } = useAsOf();
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [seg, setSeg] = useState("");
@@ -335,30 +268,27 @@ export function ExplorePage() {
   const [kind, setKind] = useState("");
   const [sort, setSort] = useState<SortKey>("revenue");
   const [asc, setAsc] = useState(false);
-  const startProgress = useGlobalProgress();
 
   useEffect(() => {
-    setScrubbing(true);
-    const finishProgress = startProgress("exploreList");
+    let live = true;
+    setErr(null);
     // debounce: the range input fires on every step while dragging
     const t = window.setTimeout(() => {
       fetchExploreIndex(asOf)
         .then((d) => {
+          if (!live) return;
           setRows(d.customers);
-          setStops(d.stops);
-          setScrubbing(false);
         })
         .catch((e) => {
+          if (!live) return;
           setErr(String(e));
-          setScrubbing(false);
-        })
-        .finally(finishProgress);
+        });
     }, 250);
     return () => {
+      live = false;
       window.clearTimeout(t);
-      finishProgress();
     };
-  }, [asOf, startProgress]);
+  }, [asOf]);
 
   const segments = useMemo(
     () => [...new Set((rows ?? []).map((r) => r.segment).filter(Boolean))].sort() as string[],
@@ -376,7 +306,7 @@ export function ExplorePage() {
       (r) =>
         // scrubbed back in time: a customer with no sales line yet is not a
         // customer yet, so the list itself shrinks as you rewind
-        (!asOf || r.sales_lines > 0) &&
+        (!asOf || asOf === range?.end || r.sales_lines > 0) &&
         (!seg || r.segment === seg) &&
         (!status || r.status === status) &&
         (!kind || r.last_event_kind === kind) &&
@@ -391,7 +321,7 @@ export function ExplorePage() {
       if (typeof x === "number" && typeof y === "number") return dir * (y - x);
       return dir * String(y ?? "").localeCompare(String(x ?? ""));
     });
-  }, [rows, asOf, q, seg, status, kind, sort, asc]);
+  }, [rows, asOf, range, q, seg, status, kind, sort, asc]);
 
   // scale the revenue bars to the filtered view, not the whole book: after a
   // segment filter the remaining rows should still spread across the track
@@ -436,8 +366,6 @@ export function ExplorePage() {
           <Link to="/explore/voc">🗣️ صدای مشتری</Link>
         </nav>
       </header>
-
-      <IndexScrubber stops={stops} asOf={asOf} onChange={setAsOf} loading={scrubbing} />
 
       <div className="xp-toolbar">
         <input
@@ -639,7 +567,7 @@ function TimeMachine({
   const stops = dates.length > 0 ? dates : months.map(monthEnd);
   const max = stops.length; // last position = live / whole history
   let value = max;
-  if (asOf) {
+  if (asOf && (stops.length === 0 || asOf < stops[stops.length - 1])) {
     // latest stop at or before asOf
     let lo = 0;
     for (let i = 0; i < stops.length; i++) {
@@ -2825,37 +2753,36 @@ export function ExploreCustomerPage() {
   const { id = "" } = useParams();
   const [data, setData] = useState<ExploreBundle | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [asOf, setAsOf] = useState<string | null>(null);
+  const { asOf, setAsOf } = useAsOf();
   const [scrubbing, setScrubbing] = useState(false);
-  const startProgress = useGlobalProgress();
 
   useEffect(() => {
     setData(null);
-    setAsOf(null);
   }, [id]);
 
   useEffect(() => {
+    let live = true;
     setErr(null);
     setScrubbing(true);
-    const finishProgress = startProgress("customerTimeline");
     // debounce: the range input fires on every step while dragging
     const t = window.setTimeout(() => {
       fetchExploreCustomer(id, asOf)
         .then((d) => {
+          if (!live) return;
           setData(d);
           setScrubbing(false);
         })
         .catch((e) => {
+          if (!live) return;
           setErr(String(e));
           setScrubbing(false);
-        })
-        .finally(finishProgress);
+        });
     }, 250);
     return () => {
+      live = false;
       window.clearTimeout(t);
-      finishProgress();
     };
-  }, [id, asOf, startProgress]);
+  }, [id, asOf]);
 
   const complaintById = useMemo(
     () => new Map((data?.complaints ?? []).map((c) => [c.complaint_id, c])),
