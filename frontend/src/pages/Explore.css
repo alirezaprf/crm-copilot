@@ -2,7 +2,10 @@
 
 .xp-page {
   padding: 1.4rem 1.6rem 4rem;
-  max-width: 92rem;
+  /* No page-level cap: collapsing the rail is only worth doing if the width it
+     frees reaches the tables and the timeline. Prose and controls carry their
+     own measures (.xp-text 62ch, .xp-search 28rem, td.wide 24rem), so the width
+     lands on the layout containers that can use it. */
 }
 
 /* ── header ───────────────────────────────────────────────────────── */
