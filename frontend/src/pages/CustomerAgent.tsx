@@ -22,6 +22,9 @@ import "./CustomerAgent.css";
 
 type Bubble = ChatMessage & { traces?: ToolTrace[] };
 
+/** Demo asked for amounts without the "ریال" unit. */
+const stripRial = (t: string) => t.replace(/\s*ریال\s*/g, " ");
+
 /** Questions this customer's own data makes worth asking. */
 function starters(d: {
   churnFlag: boolean;
@@ -318,7 +321,7 @@ export function CustomerAgent({
             <div key={i} className={`ca-bubble ${m.role}`}>
               <span className="ca-role">{m.role === "user" ? "شما" : "عامل"}</span>
               <div className="ca-body">
-                {m.role === "assistant" ? <MarkdownContent text={m.content} /> : m.content}
+                {m.role === "assistant" ? <MarkdownContent text={stripRial(m.content)} /> : m.content}
               </div>
               {m.role === "assistant" && m.traces && m.traces.length > 0 && (
                 <ToolTraces traces={m.traces} />

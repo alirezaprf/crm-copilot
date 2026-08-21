@@ -66,7 +66,7 @@
   inset-inline-end: 0;
   inset-block: 0;
   z-index: 140;
-  inline-size: min(25rem, 100vw);
+  inline-size: min(32rem, 100vw);
   display: flex;
   flex-direction: column;
   background: var(--surface);
@@ -267,6 +267,23 @@
 
 .ca-body strong {
   font-weight: 700;
+}
+
+/* the agent answers in h3/h4 sections — keep them chat-sized, not page-sized */
+.ca-body :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0.55rem 0 0.25rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.ca-body :is(h1, h2, h3, h4, h5, h6):first-child {
+  margin-block-start: 0;
+}
+
+.ca-body :is(h4, h5, h6) {
+  font-size: 0.72rem;
+  color: var(--ink-faint);
 }
 
 /* wide content scrolls inside its own box; the panel never scrolls sideways */
