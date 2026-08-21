@@ -108,10 +108,10 @@ def test_thin_margin_blocks_the_discount():
     raw["actual_costs"]["Cost_Per_Unit"] = 98.0  # 2% margin, under THIN_MARGIN
     out = actions.build(raw, pd.Timestamp("2021-11-30"))
     a = out["actions"][0]
+    # assert the substance, not the wording — the copy is meant to be rewritten
     assert a["discount_ok"] is False
-    assert "تخفیف ندهید" in a["money_note"]
-    # never implies a validated discount ceiling — we never computed one
-    assert "سقف" not in a["money_note"]
+    assert "2" in a["money_note"]              # the actual margin is stated
+    assert "سقف" not in a["money_note"]        # never a ceiling we did not compute
 
 
 def test_loss_making_accounts_are_released_not_ranked():

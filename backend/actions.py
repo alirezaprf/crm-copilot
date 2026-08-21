@@ -23,8 +23,6 @@ P_CHURN = [
 ]
 N_CHURN = [[100] * 4 for _ in range(4)]
 LEFT_CHURN = [[round(p * 100) for p in row] for row in P_CHURN]
-SIL_FA = ["۰ تا ۳۰ روز", "۳۱ تا ۶۰ روز", "۶۱ تا ۹۰ روز", "بیش از ۹۰ روز"]
-ORD_FA = ["۱ فاکتور", "۲ تا ۳ فاکتور", "۴ تا ۸ فاکتور", "۹ فاکتور یا بیشتر"]
 
 
 def _cell(silent: int, orders: int) -> tuple[int, int]:
@@ -183,27 +181,27 @@ def _action(r: dict) -> dict:
     thin = margin is not None and margin < THIN_MARGIN
 
     if wc and wc["high"]:
-        kind, verb = "complaint", f"شکایت {wc['complaint_id']} را ببندید، بعد قیمت بدهید"
+        kind, verb = "complaint", f"اول شکایت {wc['complaint_id']} را ببندید، بعد سراغ قیمت بروید"
     elif r["days_silent"] > SILENT_DEAD:
-        kind, verb = "winback", "بازدید بازگردانی — پنجره نجات بسته شده است"
+        kind, verb = "winback", "بروید سراغش؛ تلفن دیگر جواب نمی‌دهد"
     elif r["days_silent"] > 30:
-        kind, verb = "call", "همین هفته تماس بگیرید — هنوز در پنجره نجات است"
+        kind, verb = "call", "همین هفته زنگ بزنید؛ هنوز دیر نشده"
     elif wc:
-        kind, verb = "complaint", f"پیگیری شکایت باز {wc['complaint_id']}"
+        kind, verb = "complaint", f"شکایت باز {wc['complaint_id']} را پیگیری کنید"
     else:
-        kind, verb = "call", "تماس پیگیری سفارش"
+        kind, verb = "call", "یک تماس پیگیری سفارش"
 
     # We never computed a safe discount and cannot: discount depth does not
     # So state the margin and say plainly that the size is not ours to give.
     if margin is None:
-        guard = "هزینه این مشتری کامل ثبت نشده؛ تا روشن شدن آن تخفیف ندهید."
+        guard = "هزینه این مشتری هنوز کامل ثبت نشده. تا روشن نشده، تخفیف ندهید."
     elif thin:
-        guard = (f"از هر ۱۰۰ تومان فروش به این مشتری فقط {margin * 100:.0f} تومان سود می‌ماند. "
-                 f"تخفیف ندهید — چیزی برای بخشیدن نیست.")
+        guard = (f"از هر ۱۰۰ تومان که به این مشتری می‌فروشید فقط {margin * 100:.0f} تومان "
+                 f"سود شماست. چیزی برای تخفیف دادن نمانده.")
     else:
-        guard = (f"از هر ۱۰۰ تومان فروش به این مشتری {margin * 100:.0f} تومان سود می‌ماند. "
-                 f"هر تخفیفی مستقیم از همین برمی‌دارد؛ اندازه‌اش با شماست — "
-                 f"در داده‌ها تخفیف بیشتر فروش بیشتری نیاورده است.")
+        guard = (f"از هر ۱۰۰ تومان که به این مشتری می‌فروشید، {margin * 100:.0f} تومان سود شماست. "
+                 f"هر تخفیفی مستقیم از همین کم می‌کند. چقدرش را ما نمی‌توانیم بگوییم — "
+                 f"اثر تخفیف نیاز به بررسی دارد.")
 
     return {"action": verb, "action_kind": kind, "money_note": guard, "discount_ok": not thin and margin is not None}
 
@@ -225,47 +223,64 @@ def _explain(r: dict, runner_up: dict | None) -> dict:
     profit, at_risk = r["profit_12m"] or 0.0, r["ev_at_risk"]
 
     rank = {
-        "headline": f"این مشتری سالانه {_money(profit)} سود می‌سازد و {p}٪ احتمال دارد "
-                    f"دیگر خرید نکند — یعنی {_money(at_risk)} سود در خطر است.",
+        "headline": f"این مشتری سال گذشته حدود {_rough(profit)} سود برایتان داشته، و نشانه‌ها "
+                    f"می‌گوید {p}٪ احتمال دارد دیگر برنگردد. اگر برود، حدود "
+                    f"{_rough(at_risk)} از آن سود را از دست می‌دهید.",
         "steps": [
-            f"سود دوازده ماه گذشته: {_money(profit)}",
-            f"احتمال قطع خرید: {p}٪",
-            f"سود در خطر = {_money(profit)} × {p}٪ = {_money(at_risk)}",
+            f"سودی که سال گذشته از او گرفتید: {_money(profit)}",
+            f"شانس اینکه دیگر برنگردد: {p}٪",
+            f"پس این‌قدر سود در خطر است: {_money(at_risk)}",
         ],
     }
     if runner_up:
         gap = at_risk - runner_up["ev_at_risk"]
-        rank["versus"] = (f"بالاتر از {runner_up['customer_id']} با {_money(runner_up['ev_at_risk'])} "
-                          f"— اختلاف {_money(gap)}. فهرست بر همین اساس مرتب شده است.")
+        where = "برای همین اول فهرست است" if r["rank"] == 1 else "برای همین بالاتر از او نشسته"
+        rank["versus"] = (f"نفر بعدی، {runner_up['customer_id']}، حدود {_rough(gap)} کمتر "
+                          f"در خطر دارد — {where}.")
     else:
         rank["versus"] = None
 
     prob = {
-        "headline": f"{p}٪ یک حدس نیست؛ شمارش است.",
+        "headline": "این وزن از جدول فرضی نمونه گرفته شده است.",
         "steps": [
-            f"این مشتری {SIL_FA[si]} ساکت بوده و {ORD_FA[oi]} در سال داشته است.",
-            f"در گذشته {n} مشتری دقیقاً در همین وضعیت بودند.",
-            f"{left} نفرشان دیگر خرید نکردند — یعنی {p}٪.",
+            f"او {r['days_silent']} روز است خریدی نکرده، ولی سال گذشته {r['orders_12m']} بار خرید کرده.",
+            f"در مثال فرضی {n} مشتری با این الگو در نظر گرفته‌ایم: همین‌قدر ساکت، همین‌قدر پرخرید.",
+            f"{left} نفر از آن {n} نفر دیگر برنگشتند. می‌شود {p}٪.",
         ],
         "caveat": "این مقادیر برای نمایش روش رتبه‌بندی ساخته شده‌اند و برآورد واقعی ریزش نیستند.",
     }
 
     wc = r.get("worst_complaint")
     if r["action_kind"] == "complaint" and wc:
-        act = {"rule": "قانون: تا وقتی شکایت جدی باز است، قیمت جدید ندهید.",
-               "because": f"شکایت {wc['complaint_id']} با شدت «{wc['severity']}» هنوز باز است."}
+        act = {"rule": "قاعده ساده است: تا شکایت جدی باز است، سراغ قیمت نروید.",
+               "because": f"شکایت {wc['complaint_id']} با شدت «{wc['severity']}» هنوز باز مانده. "
+                          f"اول همین را ببندید."}
     elif r["action_kind"] == "winback":
-        act = {"rule": "قانون: بعد از ۹۰ روز سکوت، تماس ساده جواب نمی‌دهد.",
-               "because": f"{r['days_silent']} روز است سفارشی نداده — از پنجره نجات گذشته است."}
+        act = {"rule": "بعد از سه ماه سکوت، یک تماس ساده معمولاً کاری از پیش نمی‌برد.",
+               "because": f"{r['days_silent']} روز است خبری از او نیست. برای برگرداندنش باید "
+                          f"بروید سراغش، نه اینکه فقط زنگ بزنید."}
     else:
-        act = {"rule": "قانون: بین ۳۱ تا ۹۰ روز سکوت، هنوز می‌شود مشتری را نگه داشت.",
-               "because": f"{r['days_silent']} روز است سفارشی نداده — هنوز داخل پنجره نجات است."}
+        act = {"rule": "بین یک تا سه ماه سکوت هنوز می‌شود مشتری را نگه داشت؛ بعد از آن سخت می‌شود.",
+               "because": f"{r['days_silent']} روز است خریدی نکرده. هنوز دیر نشده."}
 
     return {"rank": rank, "probability": prob, "action_rule": act}
 
 
 def _money(v) -> str:
+    """Exact, for the arithmetic box."""
     return f"{(v or 0):,.0f}"
+
+
+def _rough(v) -> str:
+    """Rounded, for prose. Nobody says ten million four hundred nine thousand."""
+    v = abs(v or 0)
+    if v >= 1_000_000_000:
+        return f"{v / 1_000_000_000:.1f} میلیارد"
+    if v >= 1_000_000:
+        return f"{v / 1_000_000:.1f} میلیون"
+    if v >= 1_000:
+        return f"{v / 1_000:.0f} هزار"
+    return f"{v:,.0f}"
 
 
 def _why(r: dict) -> list[str]:
