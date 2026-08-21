@@ -130,6 +130,7 @@ export function OverviewPage() {
         </Link>
         <span>
           {s.recon_accounts} حساب برای مغایرت‌گیری مالی · {s.complaints_high} شکایت شدید باز
+          {s.cost_unknown_count > 0 && ` · ${s.cost_unknown_count} حساب بدون هزینه محاسبه‌شده (رتبه‌بندی نشد)`}
         </span>
       </footer>
     </div>

@@ -756,6 +756,7 @@ export type ActionsPayload = {
     complaints_open: number;
     complaints_high: number;
     let_go_count: number;
+    cost_unknown_count: number;
   };
 };
 

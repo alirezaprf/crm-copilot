@@ -121,3 +121,14 @@ def test_loss_making_accounts_are_released_not_ranked():
     assert [r["customer_id"] for r in out["let_go"]] == ["C_QUIET"]
     assert out["let_go"][0]["profit_12m"] < 0
     assert out["summary"]["let_go_count"] == 1
+
+
+def test_unknown_cost_is_counted_not_silently_dropped():
+    """No value-at-risk without cost, so it cannot rank — but it must stay visible."""
+    raw = _raw()
+    raw["actual_costs"] = raw["actual_costs"].iloc[0:0]      # no actual cost
+    raw["monthly_cost"] = raw["monthly_cost"].iloc[0:0]      # and no estimate either
+    out = actions.build(raw, pd.Timestamp("2021-11-30"))
+    assert out["actions"] == []
+    assert out["let_go"] == []                                # not negative, just unknown
+    assert out["summary"]["cost_unknown_count"] >= 1          # counted, not invisible

@@ -104,6 +104,12 @@ def build(frames: dict, as_of: pd.Timestamp, top_n: int = TOP_N) -> dict:
         key=lambda r: r["profit_12m"],
     )[:5]
 
+    # An account whose cost we cannot compute has no value-at-risk, so it cannot be
+    # ranked — but it must never disappear silently. Zero today (estimates backfill
+    # every line); counted so that stops being true loudly rather than quietly.
+    cost_unknown = [r for r in rows
+                    if r["p_churn"] >= RISK_FLOOR and r["profit_12m"] is None]
+
     eligible = [r for r in rows if r["p_churn"] >= RISK_FLOOR and r["ev_at_risk"] > 0]
     eligible.sort(key=lambda r: (-r["ev_at_risk"], r["customer_id"]))
     top = eligible[:top_n]
@@ -134,6 +140,7 @@ def build(frames: dict, as_of: pd.Timestamp, top_n: int = TOP_N) -> dict:
             "risk_floor": RISK_FLOOR,
             "ev_at_risk_total": sum(r["ev_at_risk"] for r in top),
             "let_go_count": len(let_go),
+            "cost_unknown_count": len(cost_unknown),
             "recon_accounts": len(recon),
             "recon_invoices": sum(r["unreconciled_invoices"] for r in recon),
             "complaints_open": len(hygiene),
