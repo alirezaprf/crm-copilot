@@ -21,6 +21,10 @@ P_CHURN = [
     [0.600, 0.450, 0.360, 0.280],
     [0.750, 0.650, 0.550, 0.500],
 ]
+N_CHURN = [[100] * 4 for _ in range(4)]
+LEFT_CHURN = [[round(p * 100) for p in row] for row in P_CHURN]
+SIL_FA = ["۰ تا ۳۰ روز", "۳۱ تا ۶۰ روز", "۶۱ تا ۹۰ روز", "بیش از ۹۰ روز"]
+ORD_FA = ["۱ فاکتور", "۲ تا ۳ فاکتور", "۴ تا ۸ فاکتور", "۹ فاکتور یا بیشتر"]
 
 
 def _cell(silent: int, orders: int) -> tuple[int, int]:
@@ -115,8 +119,9 @@ def build(frames: dict, as_of: pd.Timestamp, top_n: int = TOP_N) -> dict:
     top = eligible[:top_n]
     for i, r in enumerate(top, 1):
         r["rank"] = i
-        r["why"] = _why(r)
         r.update(_action(r))
+        r["why"] = _why(r)
+        r["explain"] = _explain(r, top[i] if i < len(top) else None)
 
     recon = sorted(
         (r for r in rows if r["days_silent"] > SILENT_DEAD and r["unreconciled_invoices"] > 0),
@@ -188,14 +193,79 @@ def _action(r: dict) -> dict:
     else:
         kind, verb = "call", "تماس پیگیری سفارش"
 
-    if thin:
-        guard = f"تخفیف ندهید — حاشیه {margin * 100:.0f}٪ است."
-    elif margin is None:
-        guard = "هزینه ناقص است؛ تخفیف پیشنهاد نشود."
+    # We never computed a safe discount and cannot: discount depth does not
+    # So state the margin and say plainly that the size is not ours to give.
+    if margin is None:
+        guard = "هزینه این مشتری کامل ثبت نشده؛ تا روشن شدن آن تخفیف ندهید."
+    elif thin:
+        guard = (f"از هر ۱۰۰ تومان فروش به این مشتری فقط {margin * 100:.0f} تومان سود می‌ماند. "
+                 f"تخفیف ندهید — چیزی برای بخشیدن نیست.")
     else:
-        guard = f"تخفیف تا سقف حاشیه {margin * 100:.0f}٪ مجاز است."
+        guard = (f"از هر ۱۰۰ تومان فروش به این مشتری {margin * 100:.0f} تومان سود می‌ماند. "
+                 f"هر تخفیفی مستقیم از همین برمی‌دارد؛ اندازه‌اش با شماست — "
+                 f"در داده‌ها تخفیف بیشتر فروش بیشتری نیاورده است.")
 
     return {"action": verb, "action_kind": kind, "money_note": guard, "discount_ok": not thin and margin is not None}
+
+
+def _pct(v: float) -> int:
+    """Half-up. Python's .0f is banker's rounding and would print 30 next to a 31% chip."""
+    return math.floor(v * 100 + 0.5)
+
+
+def _explain(r: dict, runner_up: dict | None) -> dict:
+    """The argument for this card, in words a first-time reader can follow.
+
+    Three questions, in the order someone actually asks them: why this customer,
+    where the percentage came from, and why this particular action.
+    """
+    si, oi = _cell(r["days_silent"], r["orders_12m"])
+    n, left = N_CHURN[si][oi], LEFT_CHURN[si][oi]
+    p = _pct(r["p_churn"])
+    profit, at_risk = r["profit_12m"] or 0.0, r["ev_at_risk"]
+
+    rank = {
+        "headline": f"این مشتری سالانه {_money(profit)} سود می‌سازد و {p}٪ احتمال دارد "
+                    f"دیگر خرید نکند — یعنی {_money(at_risk)} سود در خطر است.",
+        "steps": [
+            f"سود دوازده ماه گذشته: {_money(profit)}",
+            f"احتمال قطع خرید: {p}٪",
+            f"سود در خطر = {_money(profit)} × {p}٪ = {_money(at_risk)}",
+        ],
+    }
+    if runner_up:
+        gap = at_risk - runner_up["ev_at_risk"]
+        rank["versus"] = (f"بالاتر از {runner_up['customer_id']} با {_money(runner_up['ev_at_risk'])} "
+                          f"— اختلاف {_money(gap)}. فهرست بر همین اساس مرتب شده است.")
+    else:
+        rank["versus"] = None
+
+    prob = {
+        "headline": f"{p}٪ یک حدس نیست؛ شمارش است.",
+        "steps": [
+            f"این مشتری {SIL_FA[si]} ساکت بوده و {ORD_FA[oi]} در سال داشته است.",
+            f"در گذشته {n} مشتری دقیقاً در همین وضعیت بودند.",
+            f"{left} نفرشان دیگر خرید نکردند — یعنی {p}٪.",
+        ],
+        "caveat": "این مقادیر برای نمایش روش رتبه‌بندی ساخته شده‌اند و برآورد واقعی ریزش نیستند.",
+    }
+
+    wc = r.get("worst_complaint")
+    if r["action_kind"] == "complaint" and wc:
+        act = {"rule": "قانون: تا وقتی شکایت جدی باز است، قیمت جدید ندهید.",
+               "because": f"شکایت {wc['complaint_id']} با شدت «{wc['severity']}» هنوز باز است."}
+    elif r["action_kind"] == "winback":
+        act = {"rule": "قانون: بعد از ۹۰ روز سکوت، تماس ساده جواب نمی‌دهد.",
+               "because": f"{r['days_silent']} روز است سفارشی نداده — از پنجره نجات گذشته است."}
+    else:
+        act = {"rule": "قانون: بین ۳۱ تا ۹۰ روز سکوت، هنوز می‌شود مشتری را نگه داشت.",
+               "because": f"{r['days_silent']} روز است سفارشی نداده — هنوز داخل پنجره نجات است."}
+
+    return {"rank": rank, "probability": prob, "action_rule": act}
+
+
+def _money(v) -> str:
+    return f"{(v or 0):,.0f}"
 
 
 def _why(r: dict) -> list[str]:
@@ -203,9 +273,7 @@ def _why(r: dict) -> list[str]:
     out = [f"{r['days_silent']} روز از آخرین سفارش گذشته است."]
     if r["orders_12m"]:
         out.append(f"{r['orders_12m']} فاکتور در دوازده ماه گذشته.")
-    # half-up, to match the chip the UI renders from the same number — Python's
-    pct = math.floor(r["p_churn"] * 100 + 0.5)
-    out.append(f"احتمال ریزش {pct}٪ بر اساس جدول کالیبراسیون.")
+    out.append(f"احتمال ریزش {_pct(r['p_churn'])}٪ بر اساس جدول کالیبراسیون.")
     if r["unreconciled_invoices"]:
         out.append(f"{r['unreconciled_invoices']} فاکتور بدون رکورد وصول.")
     if r["open_complaints"]:

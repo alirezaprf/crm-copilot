@@ -273,3 +273,69 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* ── explanation blocks ─────────────────────────────────────────── */
+
+.ex + .ex { border-block-start: 1px solid var(--line); padding-block-start: 0.8rem; }
+
+.ex h4 {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: 0;
+}
+
+.ex-n {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--paper);
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+
+.ex-lead {
+  margin: 0 0 0.5rem;
+  font-size: 0.88rem;
+  line-height: 1.65;
+  color: var(--ink);
+}
+
+ul.ex-calc {
+  list-style: none;
+  margin: 0 0 0.5rem;
+  padding: 0.5rem 0.7rem;
+  display: grid;
+  gap: 0.3rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+ul.ex-calc li {
+  font-size: 0.78rem;
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+ul.ex-calc li:last-child {
+  color: var(--ink);
+  font-weight: 600;
+  padding-block-start: 0.3rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.ex-note {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.6;
+  color: var(--ink-faint);
+}

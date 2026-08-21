@@ -185,6 +185,43 @@ export type ChatResponse = {
   reasoning?: string;
 };
 
+/** How the customer agent assembled its prompt — shown in the widget's disclosure. */
+export type AgentContext = {
+  as_of: string;
+  /** as_of - 90 days */
+  window_start: string;
+  /** where the context actually starts: the window, or further back if the floor fired */
+  context_start: string;
+  window_days: number;
+  events_total: number;
+  events_recent: number;
+  events_in_window: number;
+  events_summarized: number;
+  floor_applied: boolean;
+  summary_cached: boolean;
+  has_summary: boolean;
+};
+
+export type AgentResponse = ChatResponse & { context: AgentContext };
+
+/** Ask about one customer. Send no messages to prime the summary cache. */
+export async function postCustomerAgentChat(
+  customerId: string,
+  messages: ChatMessage[],
+  asOf?: string | null,
+): Promise<AgentResponse> {
+  const res = await fetch(`${BASE}/explore/customers/${encodeURIComponent(customerId)}/agent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ messages, as_of: asOf ?? null }),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => String(res.status));
+    throw new Error(text);
+  }
+  return res.json() as Promise<AgentResponse>;
+}
+
 export async function postCopilotChat(messages: ChatMessage[], asOf?: string | null): Promise<ChatResponse> {
   const res = await fetch(`${BASE}/copilot/chat`, {
     method: "POST",
@@ -722,6 +759,11 @@ export type ActionRow = {
   profit_12m: number | null;
   margin_pct: number | null;
   worst_complaint: { complaint_id: string; severity: string; high: boolean } | null;
+  explain: {
+    rank: { headline: string; steps: string[]; versus: string | null };
+    probability: { headline: string; steps: string[]; caveat: string };
+    action_rule: { rule: string; because: string };
+  };
 };
 
 export type ReconRow = {

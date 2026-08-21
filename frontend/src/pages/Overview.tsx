@@ -38,28 +38,49 @@ function Card({ r, size }: { r: ActionRow; size: "lg" | "md" | "sm" }) {
 
       {open && (
         <div className="act-detail">
-          <div className="act-block">
-            <h4>چرا</h4>
-            <ul>{r.why.map((w, i) => <li key={i}>{w}</li>)}</ul>
-          </div>
-          <div className="act-block">
-            <h4>مدرک</h4>
+          <section className="ex">
+            <h4><span className="ex-n">۱</span> چرا این مشتری؟</h4>
+            <p className="ex-lead">{r.explain.rank.headline}</p>
+            <ul className="ex-calc">
+              {r.explain.rank.steps.map((s, i) => <li key={i}>{s}</li>)}
+            </ul>
+            {r.explain.rank.versus && <p className="ex-note">{r.explain.rank.versus}</p>}
+          </section>
+
+          <section className="ex">
+            <h4><span className="ex-n">۲</span> این {pctFrac(r.p_churn)} از کجا آمد؟</h4>
+            <p className="ex-lead">{r.explain.probability.headline}</p>
+            <ul className="ex-calc">
+              {r.explain.probability.steps.map((s, i) => <li key={i}>{s}</li>)}
+            </ul>
+            <p className="ex-note">{r.explain.probability.caveat}</p>
+          </section>
+
+          <section className="ex">
+            <h4><span className="ex-n">۳</span> چرا این کار؟</h4>
+            <p className="ex-lead">{r.explain.action_rule.rule}</p>
+            <p className="ex-note">{r.explain.action_rule.because}</p>
+          </section>
+
+          <section className="ex">
+            <h4><span className="ex-n">۴</span> مدرک — هر عدد از یک ردیف واقعی</h4>
             <ul className="ev">
               {r.worst_complaint && (
-                <li><span className="mono">{r.worst_complaint.complaint_id}</span> شکایت باز، شدت {r.worst_complaint.severity}</li>
+                <li><span className="mono">{r.worst_complaint.complaint_id}</span> — شکایت باز، شدت {r.worst_complaint.severity}</li>
               )}
               {r.unreconciled_invoices > 0 && <li>{r.unreconciled_invoices} فاکتور بدون رکورد وصول</li>}
-              <li>{r.orders_12m} فاکتور · {num(r.revenue_12m)} فروش · {num(r.profit_12m)} سود · حاشیه {pctFrac(r.margin_pct)} (۱۲ماه)</li>
-              <li>احتمال ریزش {pctFrac(r.p_churn)} — جدول کالیبراسیون، برازش روی داده آموزش</li>
+              <li>{r.orders_12m} فاکتور · {num(r.revenue_12m)} فروش · {num(r.profit_12m)} سود · حاشیه {pctFrac(r.margin_pct)}</li>
             </ul>
-          </div>
+          </section>
+
           <p className={`act-guard ${r.discount_ok ? "" : "warn"}`}>💰 {r.money_note}</p>
+
           <div className="act-links">
             <button type="button" onClick={() => nav(`/explore/${encodeURIComponent(r.customer_id)}`)}>
-              خط زمانی
+              دیدن خط زمانی این مشتری
             </button>
             <button type="button" className="ghost" onClick={() => nav(`/customers/${encodeURIComponent(r.customer_id)}`)}>
-              پرونده مشتری
+              پرونده کامل
             </button>
           </div>
         </div>

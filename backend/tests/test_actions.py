@@ -110,6 +110,8 @@ def test_thin_margin_blocks_the_discount():
     a = out["actions"][0]
     assert a["discount_ok"] is False
     assert "تخفیف ندهید" in a["money_note"]
+    # never implies a validated discount ceiling — we never computed one
+    assert "سقف" not in a["money_note"]
 
 
 def test_loss_making_accounts_are_released_not_ranked():
@@ -132,3 +134,29 @@ def test_unknown_cost_is_counted_not_silently_dropped():
     assert out["actions"] == []
     assert out["let_go"] == []                                # not negative, just unknown
     assert out["summary"]["cost_unknown_count"] >= 1          # counted, not invisible
+
+
+def test_card_explains_itself_without_prior_knowledge():
+    """A first-time reader must get why this account, where the % came from,
+    and why this action — each grounded in a number, not a claim."""
+    out = actions.build(_raw(), pd.Timestamp("2021-11-30"))
+    ex = out["actions"][0]["explain"]
+
+    # the ranking arithmetic is spelled out, ending in the number on the card
+    assert "600" in ex["rank"]["steps"][0]              # profit
+    assert "65" in ex["rank"]["steps"][1]               # p(churn) as a percent
+    assert "390" in ex["rank"]["steps"][-1]
+
+    assert str(actions.N_CHURN[3][1]) in ex["probability"]["steps"][1]
+    assert str(actions.LEFT_CHURN[3][1]) in ex["probability"]["steps"][2]
+    assert ex["probability"]["caveat"]
+
+    # the rule that fired is named, with the fact that triggered it
+    assert ex["action_rule"]["rule"] and ex["action_rule"]["because"]
+
+
+def test_money_note_never_promises_a_discount_ceiling():
+    out = actions.build(_raw(), pd.Timestamp("2021-11-30"))
+    note = out["actions"][0]["money_note"]
+    assert "سقف" not in note                            # no invented ceiling
+    assert "۱۰۰ تومان" in note

@@ -36,6 +36,7 @@ import {
   type TimelineMonth,
 } from "../api";
 import { jalali, jalaliMonth, jalaliMonthName, num } from "../format";
+import { CustomerAgent } from "./CustomerAgent";
 import "./Explore.css";
 
 /* ── primitives ───────────────────────────────────────────────────── */
@@ -2923,6 +2924,16 @@ export function ExploreCustomerPage() {
         asOf={asOf}
         onChange={setAsOf}
         loading={scrubbing}
+      />
+
+      {/* sits under the scrubber because the scrubber is what "now" means to it */}
+      <CustomerAgent
+        customerId={id}
+        asOf={asOf}
+        churnFlag={Boolean(data.metrics?.rfm?.churn_flag)}
+        openComplaints={t.complaints_open}
+        outstanding={t.outstanding}
+        qcFail={t.qc_fail}
       />
 
       <Section

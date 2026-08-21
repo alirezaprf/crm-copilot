@@ -19,7 +19,7 @@ import pandas as pd
 
 import copilot
 import llm
-from engine import json_records
+from engine import BOUNCED_YES, json_records
 
 # ---------------------------------------------------------------------------
 # Tuning
@@ -124,6 +124,42 @@ def timeline_lines(bundle: dict, segments: list[dict] | None = None) -> list[dic
             bits.append("شکایت " + "، ".join(i["complaint_ids"]))
         push(i["invoice_date"], CUSTOMER, _join(bits))
 
+        # Routine collections stay folded into the line above as مانده/تأخیر —
+        # bounced cheque is not routine, and it lands weeks after the invoice,
+        # so it gets its own date.
+        for col in i["collections"]:
+            if str(col.get("Bounced_Check")) != BOUNCED_YES:
+                continue
+            push(
+                col.get("Event_Date"),
+                CUSTOMER,
+                _join([
+                    f"چک برگشتی {col.get('Collection_ID')}",
+                    f"فاکتور {i['invoice_no']}",
+                    f"{_n(col.get('Collected_Amount'))} ریال",
+                    f"سررسید {str(col.get('Due_Date'))[:10]}",
+                    f"تأخیر {_n(col.get('Delay_Days'))} روز",
+                ]),
+            )
+
+        # A return only exists inside the actual-cost record, so without this it
+        # is a silent subtraction from gross profit and nothing else.
+        for l in i["lines"]:
+            cr = l["cost_record"]
+            if not cr or l["returned_amount"] <= 0:
+                continue
+            push(
+                cr.get("Cost_Close_Date"),
+                CUSTOMER,
+                _join([
+                    f"برگشت کالا {_n(l['returned_amount'])} ریال",
+                    f"{_n(cr.get('Returned_Qty'), 1)}kg",
+                    f"محصول {l['product_id']}",
+                    f"لات {l['lot_id']}" if l["lot_id"] else "",
+                    f"فاکتور {i['invoice_no']}",
+                ]),
+            )
+
     for c in bundle.get("complaints") or []:
         bits = [
             f"شکایت {c['complaint_id']}",
@@ -169,6 +205,25 @@ def timeline_lines(bundle: dict, segments: list[dict] | None = None) -> list[dic
             _txt(d.get("Outcome_Text"), 90),
         ]
         push(d.get("Created_At"), CUSTOMER, _join(bits))
+
+    # Market signals filed against this customer by name — competitor intel
+    # about them, not the wide reports that land in the market lane.
+    for r in bundle.get("market_signals") or []:
+        push(
+            r.get("Report_Date"),
+            CUSTOMER,
+            _join([
+                f"سیگنال بازار دربارهٔ این مشتری: {_txt(r.get('Customer_Signal'))}",
+                f"رقیب {_txt(r.get('Competitor'))}",
+                _txt(r.get("Product_Market")),
+                f"شاخص قیمت {_n(r.get('Price_Index'), 1)}",
+                f"تقاضا {_txt(r.get('Demand_Change'))}",
+                f"روند {_txt(r.get('Market_Trend'))}",
+            ]),
+        )
+
+    # Share of wallet is deliberately absent here: the header carries the whole
+    # monthly series with both kg figures, which beats a dated delta per month.
 
     # RFM segment moves happen in quiet months with no events of their own —
     # they are the only trace of a customer going silent.

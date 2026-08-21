@@ -1,0 +1,317 @@
+/* Customer agent widget — RTL-first, logical properties only.
+   Matches the .xp-tm card it sits under. */
+
+.ca {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.7rem 0.9rem 0.75rem;
+  margin-block-end: 0.8rem;
+}
+
+/* ── header ───────────────────────────────────────────────────────── */
+
+.ca-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.7rem;
+  margin-block-end: 0.6rem;
+}
+
+.ca-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.ca-sub {
+  font-size: 0.7rem;
+  color: var(--ink-dim);
+}
+
+/* pushed to the far end of the header row, whichever end that is */
+.ca-ctx {
+  margin-inline-start: auto;
+}
+
+.ca-ctx-toggle,
+.ca-traces-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 0.68rem;
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+
+.ca-ctx-toggle:hover,
+.ca-traces-toggle:hover {
+  color: var(--accent);
+}
+
+.ca-ctx-body {
+  margin: 0.45rem 0 0;
+  padding: 0.5rem 0.6rem;
+  background: var(--surface-hi);
+  border-radius: 5px;
+  font-size: 0.68rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.ca-ctx-body > div {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.ca-ctx-body dt {
+  color: var(--ink-dim);
+  min-inline-size: 9rem;
+}
+
+.ca-ctx-body dd {
+  margin: 0;
+}
+
+.ca-ctx-flag {
+  color: var(--warn);
+}
+
+/* ── thread ───────────────────────────────────────────────────────── */
+
+.ca-thread {
+  max-block-size: 26rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding-inline-end: 0.2rem;
+}
+
+.ca-empty {
+  font-size: 0.74rem;
+  color: var(--ink-dim);
+}
+
+.ca-empty p {
+  margin: 0 0 0.45rem;
+}
+
+.ca-priming {
+  color: var(--ink-dim);
+}
+
+.ca-starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.ca-starter {
+  background: var(--surface-hi);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.25rem 0.7rem;
+  font: inherit;
+  font-size: 0.72rem;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: start;
+}
+
+.ca-starter:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.ca-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.76rem;
+  line-height: 1.75;
+}
+
+.ca-bubble.user .ca-body {
+  background: var(--accent-dim);
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+  align-self: start;
+  max-inline-size: 85%;
+}
+
+.ca-role {
+  font-size: 0.65rem;
+  color: var(--ink-faint);
+}
+
+.ca-body :is(p, ul, ol) {
+  margin: 0 0 0.45rem;
+}
+
+.ca-body :is(p, ul, ol):last-child {
+  margin-block-end: 0;
+}
+
+.ca-body ul,
+.ca-body ol {
+  padding-inline-start: 1.1rem;
+}
+
+/* tables come back often — peer comparisons are the agent's best answer shape */
+.ca-body table {
+  border-collapse: collapse;
+  font-size: 0.7rem;
+  margin-block: 0.3rem 0.5rem;
+  display: block;
+  overflow-x: auto;
+  max-inline-size: 100%;
+}
+
+.ca-body :is(th, td) {
+  border: 1px solid var(--line);
+  padding: 0.2rem 0.45rem;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.ca-body th {
+  background: var(--surface-hi);
+}
+
+.ca-thinking {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.72rem;
+  color: var(--ink-dim);
+}
+
+.ca-dots {
+  display: inline-flex;
+  gap: 0.18rem;
+}
+
+.ca-dots span {
+  inline-size: 0.24rem;
+  block-size: 0.24rem;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: ca-blink 1.1s infinite;
+}
+
+.ca-dots span:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.ca-dots span:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+@keyframes ca-blink {
+  0%,
+  70%,
+  100% {
+    opacity: 0.25;
+  }
+  35% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ca-dots span {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+/* ── tool traces ──────────────────────────────────────────────────── */
+
+.ca-traces-body {
+  margin-block-start: 0.3rem;
+  padding: 0.35rem 0.5rem;
+  background: var(--surface-hi);
+  border-radius: 5px;
+  font-size: 0.66rem;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.ca-trace {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  color: var(--ink-dim);
+}
+
+/* ── input ────────────────────────────────────────────────────────── */
+
+.ca-input-row {
+  display: flex;
+  gap: 0.4rem;
+  align-items: flex-end;
+  margin-block-start: 0.6rem;
+  padding-block-start: 0.6rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.ca-input {
+  flex: 1;
+  resize: none;
+  max-block-size: 8rem;
+  background: var(--surface-hi);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+  font: inherit;
+  font-size: 0.76rem;
+  color: var(--ink);
+}
+
+.ca-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ca-send {
+  background: var(--accent);
+  border: 0;
+  border-radius: 6px;
+  padding: 0.42rem 1rem;
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--bg);
+  cursor: pointer;
+}
+
+.ca-send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ca-error {
+  margin-block-start: 0.4rem;
+  font-size: 0.72rem;
+  color: var(--risk);
+}
+
+@media (max-width: 720px) {
+  .ca-ctx {
+    margin-inline-start: 0;
+    inline-size: 100%;
+  }
+
+  .ca-ctx-body dt {
+    min-inline-size: 7rem;
+  }
+
+  .ca-thread {
+    max-block-size: 20rem;
+  }
+}
