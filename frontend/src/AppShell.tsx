@@ -2,6 +2,16 @@ import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { L } from "./labels";
 
+function IconTarget() {
+  return (
+    <svg className="nav-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.25"/>
+      <circle cx="8" cy="8" r="2.5" stroke="currentColor" strokeWidth="1.25"/>
+      <circle cx="8" cy="8" r="0.9" fill="currentColor"/>
+    </svg>
+  );
+}
+
 function IconUsers() {
   return (
     <svg className="nav-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -70,6 +80,10 @@ export function AppShell() {
           </button>
         </div>
         <div className="nav-links">
+          <NavLink to="/overview" title={collapsed ? "اقدام‌ها" : undefined}>
+            <IconTarget />
+            <span className="nav-label">اقدام‌ها</span>
+          </NavLink>
           <NavLink to="/explore" title={collapsed ? L.customers : undefined}>
             <IconUsers />
             <span className="nav-label">{L.customers}</span>

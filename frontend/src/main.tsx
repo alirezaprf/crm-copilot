@@ -6,6 +6,7 @@ import "@fontsource/ibm-plex-mono/500.css";
 import "./global.css";
 import { AppShell } from "./AppShell";
 import { HomePage } from "./pages/Home";
+import { OverviewPage } from "./pages/Overview";
 import { CustomersPage } from "./pages/Customers";
 import { Customer360Page } from "./pages/Customer360";
 import { ProductsPage } from "./pages/Products";
@@ -24,7 +25,8 @@ createRoot(document.getElementById("root")!).render(
     <BrowserRouter>
       <Routes>
         <Route element={<AppShell />}>
-          <Route path="/" element={<Navigate to="/explore" replace />} />
+          <Route path="/" element={<Navigate to="/overview" replace />} />
+          <Route path="/overview" element={<OverviewPage />} />
           <Route path="/home" element={<HomePage />} />
           <Route path="/customers" element={<CustomersPage />} />
           <Route path="/customers/:id" element={<Customer360Page />} />

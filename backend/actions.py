@@ -1,0 +1,156 @@
+"""Account prioritization with illustrative risk weights for synthetic examples."""
+
+from __future__ import annotations
+
+import math
+
+import pandas as pd
+
+from engine import HIGH_SEVERITY, OPEN_COMPLAINT
+
+RISK_FLOOR = 0.15
+TOP_N = 10
+SILENT_DEAD = 90
+COMPLAINT_SLA_DAYS = 21
+
+SIL_EDGES = [(0, 30), (31, 60), (61, 90), (91, 10**5)]
+ORD_EDGES = [(0, 1), (2, 3), (4, 8), (9, 10**5)]
+P_CHURN = [
+    [0.400, 0.250, 0.160, 0.050],
+    [0.500, 0.360, 0.270, 0.120],
+    [0.600, 0.450, 0.360, 0.280],
+    [0.750, 0.650, 0.550, 0.500],
+]
+
+
+def _cell(silent: int, orders: int) -> tuple[int, int]:
+    si = next((i for i, (lo, hi) in enumerate(SIL_EDGES) if lo <= silent <= hi), 3)
+    oi = next((i for i, (lo, hi) in enumerate(ORD_EDGES) if lo <= orders <= hi), 3)
+    return si, oi
+
+
+def p_churn(silent: int, orders: int) -> float:
+    si, oi = _cell(silent, orders)
+    return P_CHURN[si][oi]
+
+
+def _band(silent: int) -> str:
+    lo, hi = SIL_EDGES[_cell(silent, 0)[0]]
+    return f"{lo}-{hi}" if hi < 10**5 else f"{lo}+"
+
+
+def build(frames: dict, as_of: pd.Timestamp, top_n: int = TOP_N) -> dict:
+    """Ranked actions plus the two non-predictive side lists, as of `as_of`."""
+    sales = frames["sales"]
+    if sales.empty:
+        return {"as_of": as_of.strftime("%Y-%m-%d"), "actions": [],
+                "reconciliation": [], "complaints": [], "summary": {}}
+
+    last = sales.groupby("Customer_ID")["Sales_Date"].max()
+    s12 = sales[sales["Sales_Date"] > as_of - pd.DateOffset(months=12)]
+    rev12 = s12.groupby("Customer_ID")["Total_Amount"].sum()
+    kg12 = s12.groupby("Customer_ID")["Quantity"].sum()
+    nord = s12.groupby("Customer_ID")["Invoice_No"].nunique()
+
+    # unreconciled = invoice with no collection row at all (a COUNT, not money)
+    inv = sales.groupby(["Invoice_No", "Customer_ID"], as_index=False)["Total_Amount"].sum()
+    seen = set(frames["collections"]["Invoice_No"])
+    inv["unrec"] = ~inv["Invoice_No"].isin(seen)
+    unrec = inv.groupby("Customer_ID")["unrec"].sum()
+
+    comps = frames["complaints"]
+    open_c = comps[comps["Complaint_Status"].isin(OPEN_COMPLAINT)] if not comps.empty else comps
+    n_open = open_c.groupby("Customer_ID").size() if not open_c.empty else pd.Series(dtype=int)
+
+    # active = bought at least once in the trailing 6 months
+    pool = sorted(set(sales[sales["Sales_Date"] > as_of - pd.DateOffset(months=6)]["Customer_ID"]))
+
+    rows = []
+    for cid in pool:
+        silent = int((as_of - last[cid]).days)
+        orders = int(nord.get(cid, 0))
+        rev = float(rev12.get(cid, 0.0))
+        p = p_churn(silent, orders)
+        rows.append({
+            "customer_id": cid,
+            "ev_at_risk": rev * p,
+            "revenue_12m": rev,
+            "kg_12m": float(kg12.get(cid, 0.0)),
+            "p_churn": p,
+            "days_silent": silent,
+            "silence_band": _band(silent),
+            "orders_12m": orders,
+            "unreconciled_invoices": int(unrec.get(cid, 0)),
+            "open_complaints": int(n_open.get(cid, 0)),
+        })
+
+    eligible = [r for r in rows if r["p_churn"] >= RISK_FLOOR]
+    eligible.sort(key=lambda r: (-r["ev_at_risk"], r["customer_id"]))
+    top = eligible[:top_n]
+    for i, r in enumerate(top, 1):
+        r["rank"] = i
+        r["why"] = _why(r)
+
+    recon = sorted(
+        (r for r in rows if r["days_silent"] > SILENT_DEAD and r["unreconciled_invoices"] > 0),
+        key=lambda r: (-r["unreconciled_invoices"], r["customer_id"]),
+    )
+    hygiene = _hygiene(open_c, as_of)
+    suppressed = sorted((r for r in rows if r["p_churn"] < RISK_FLOOR),
+                        key=lambda r: -r["revenue_12m"])[:5]
+
+    return {
+        "as_of": as_of.strftime("%Y-%m-%d"),
+        "actions": top,
+        "reconciliation": recon,
+        "complaints": hygiene,
+        "suppressed": suppressed,
+        "summary": {
+            "pool": len(rows),
+            "eligible": len(eligible),
+            "shown": len(top),
+            "risk_floor": RISK_FLOOR,
+            "ev_at_risk_total": sum(r["ev_at_risk"] for r in top),
+            "recon_accounts": len(recon),
+            "recon_invoices": sum(r["unreconciled_invoices"] for r in recon),
+            "complaints_open": len(hygiene),
+            "complaints_high": sum(1 for c in hygiene if c["high"]),
+        },
+    }
+
+
+def _why(r: dict) -> list[str]:
+    """Plain reasons, each traceable to a field on the row. No invented claims."""
+    out = [f"{r['days_silent']} روز از آخرین سفارش گذشته است."]
+    if r["orders_12m"]:
+        out.append(f"{r['orders_12m']} فاکتور در دوازده ماه گذشته.")
+    # half-up, to match the chip the UI renders from the same number — Python's
+    pct = math.floor(r["p_churn"] * 100 + 0.5)
+    out.append(f"احتمال ریزش {pct}٪ بر اساس جدول کالیبراسیون.")
+    if r["unreconciled_invoices"]:
+        out.append(f"{r['unreconciled_invoices']} فاکتور بدون رکورد وصول.")
+    if r["open_complaints"]:
+        out.append(f"{r['open_complaints']} شکایت باز.")
+    return out
+
+
+def _hygiene(open_c: pd.DataFrame, as_of: pd.Timestamp) -> list[dict]:
+    if open_c is None or open_c.empty:
+        return []
+    df = open_c.copy()
+    df["days_open"] = (as_of - pd.to_datetime(df["Created_At"], errors="coerce")).dt.days
+    df = df[df["days_open"] > COMPLAINT_SLA_DAYS]
+    if df.empty:
+        return []
+    df["high"] = df["Severity"].isin(HIGH_SEVERITY)
+    df = df.sort_values(["high", "days_open"], ascending=[False, False])
+    return [
+        {
+            "complaint_id": r["Complaint_ID"],
+            "customer_id": r["Customer_ID"],
+            "severity": r["Severity"],
+            "days_open": int(r["days_open"]),
+            "high": bool(r["high"]),
+        }
+        for _, r in df.iterrows()
+    ]

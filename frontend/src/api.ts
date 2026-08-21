@@ -698,3 +698,57 @@ export type VocResult = {
 export function fetchVoc() {
   return get<VocResult>("/explore/voc");
 }
+
+/* ── Action overview ──────────────────────────────────────────────── */
+
+export type ActionRow = {
+  rank: number;
+  customer_id: string;
+  ev_at_risk: number;
+  revenue_12m: number;
+  kg_12m: number;
+  p_churn: number;
+  days_silent: number;
+  silence_band: string;
+  orders_12m: number;
+  unreconciled_invoices: number;
+  open_complaints: number;
+  why: string[];
+};
+
+export type ReconRow = {
+  customer_id: string;
+  days_silent: number;
+  unreconciled_invoices: number;
+};
+
+export type HygieneRow = {
+  complaint_id: string;
+  customer_id: string;
+  severity: string;
+  days_open: number;
+  high: boolean;
+};
+
+export type ActionsPayload = {
+  as_of: string;
+  actions: ActionRow[];
+  reconciliation: ReconRow[];
+  complaints: HygieneRow[];
+  suppressed: { customer_id: string; revenue_12m: number; p_churn: number; days_silent: number }[];
+  summary: {
+    pool: number;
+    eligible: number;
+    shown: number;
+    risk_floor: number;
+    ev_at_risk_total: number;
+    recon_accounts: number;
+    recon_invoices: number;
+    complaints_open: number;
+    complaints_high: number;
+  };
+};
+
+export function fetchActions(asOf?: string | null) {
+  return get<ActionsPayload>(`/actions${asOf ? `?as_of=${asOf}` : ""}`);
+}

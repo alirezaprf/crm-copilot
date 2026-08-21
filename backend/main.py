@@ -20,6 +20,7 @@ from engine import (
     monthly_trend,
     product_drilldown,
 )
+import actions as actions_module
 import copilot as copilot_module
 import explore
 import insights as insights_module
@@ -85,6 +86,15 @@ def home(as_of: date | None = Query(None)):
         "unprofitable_whales": json_records(snap["home"]["unprofitable_whales"]),
         "low_sow": json_records(snap["home"]["low_sow"]),
     }
+
+
+@app.get("/actions")
+def actions(as_of: date | None = Query(None), top_n: int = Query(actions_module.TOP_N)):
+    """Ranked action overview — EV = revenue x P(churn), floored at 15%."""
+    eng = get_engine()
+    ts = eng.resolve_as_of(_as_of(as_of))
+    snap = eng.snapshot(_as_of(as_of))
+    return actions_module.build(snap["frames"], ts, top_n)
 
 
 @app.get("/customers")
