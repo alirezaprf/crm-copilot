@@ -89,6 +89,8 @@ LAB_FAIL = "رد"
 BOUNCED_YES = "بله"
 MASTER_SHEETS = {"customers", "products"}
 
+DATASET = "demo.xlsx"
+
 
 def data_dir() -> Path:
     env = os.environ.get("DATA_DIR")
@@ -96,7 +98,7 @@ def data_dir() -> Path:
         return Path(env)
     here = Path(__file__).resolve().parent
     root = here.parent
-    if (root / "demo.xlsx").exists():
+    if (root / DATASET).exists():
         return root
     return Path(".")
 
@@ -152,7 +154,7 @@ def _jalali_to_gregorian(series: pd.Series) -> pd.Series:
 
 
 def load_workbook(path: Path | None = None) -> dict[str, pd.DataFrame]:
-    xlsx = (path or data_dir()) / "demo.xlsx"
+    xlsx = (path or data_dir()) / DATASET
     xl = pd.ExcelFile(xlsx)
     raw = {}
     for alias, sheet in SHEETS.items():

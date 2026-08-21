@@ -9,6 +9,7 @@ from pydantic import BaseModel
 load_dotenv()
 
 from engine import (
+    DATASET,
     Engine,
     build_nba,
     english_records,
@@ -41,7 +42,7 @@ def get_engine() -> Engine:
         try:
             eng = Engine()
         except FileNotFoundError as exc:
-            raise HTTPException(503, "demo.xlsx not found") from exc
+            raise HTTPException(503, f"{DATASET} not found") from exc
     return eng
 
 

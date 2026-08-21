@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 import main as api
 from engine import (
     ACTIVE_STATUS,
+    DATASET,
     Engine,
     apply_as_of,
     home_rankings,
@@ -390,11 +391,12 @@ def test_api_tiny_engine():
     assert client.get("/quality-chain", params={"lot_id": "LOT-1"}).json()["rows"][0]["qc_fail"] is True
 
 
-@pytest.mark.skipif(not (ROOT / "demo.xlsx").exists(), reason="demo.xlsx missing")
+@pytest.mark.skipif(not (ROOT / DATASET).exists(), reason=f"{DATASET} missing")
 def test_xlsx_smoke():
     e = Engine(ROOT)
     health = e.health()
-    assert health["rows"]["customers"] == 644
+    assert health["rows"]["customers"] == 48
+    assert health["rows"]["products"] == 12
     snap = e.snapshot()
     home = snap["home"]
     assert len(home["at_risk"]) <= 10
