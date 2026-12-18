@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { marked } from "marked";
+import DOMPurify from "dompurify";
 import { Chip } from "../Chip";
 import { type ChatMessage, type ToolTrace, postCopilotChat } from "../api";
 import { L } from "../labels";
@@ -38,8 +39,13 @@ function HtmlWithChips({ html }: { html: string }) {
         nodes.push(
           <span
             key={i}
-            // biome-ignore lint/security/noDangerouslySetInnerHtml: trusted marked output
-            dangerouslySetInnerHTML={{ __html: parts[i] }}
+            dangerouslySetInnerHTML={{
+              __html: DOMPurify.sanitize(parts[i], {
+                ALLOWED_TAGS: ["p", "strong", "em", "ol", "ul", "li", "br", "pre", "code",
+                  "blockquote", "h2", "h3", "h4", "table", "thead", "tbody", "tr", "th", "td"],
+                ALLOWED_ATTR: [],
+              }),
+            }}
           />
         );
       }

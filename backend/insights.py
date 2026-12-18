@@ -418,7 +418,7 @@ def _llm_theme_map(titles: list[tuple[str, int]], dev_types: list[str]) -> tuple
 
     import llm
 
-    api_key = os.environ.get("OPENAI_API_KEY", "")
+    api_key = os.environ.get("OPENAI_API_KEY", "") if os.getenv("CRM_ENABLE_LLM") == "1" else ""
     model = llm.model()
     key = _voc_cache_key(titles, model)
 

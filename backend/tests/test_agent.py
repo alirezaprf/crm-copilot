@@ -37,7 +37,7 @@ def test_timeline_covers_every_lane_and_cites_ids(lines):
 
 
 def test_nothing_after_the_scrubber_survives(lines, as_of):
-    """Cost jumps carry a mid-month business date that can outrun as_of."""
+    """Market outlooks carry a future business date that can outrun as_of."""
     assert max(l["date"] for l in lines) > as_of, "fixture would not prove anything"
     recent, older, _ = agent.split_window(lines, as_of)
     assert max(l["date"] for l in recent) <= as_of
@@ -130,7 +130,7 @@ def test_prompt_states_the_scrubber_date_and_holds_the_recent_lines(monkeypatch,
     assert "خلاصهٔ آزمایشی" in ctx["prompt"]
     # the recommendation contract is the feature, not a style preference:
     # one action, its mechanism, and the timeline rows it rests on
-    for clause in ("**پیشنهاد**", "اقدام:", "چرا:", "شاهد:", "شاهد کافی در تایم‌لاین نیست"):
+    for clause in ("### پیشنهاد", "#### اقدام", "#### چرا", "#### شاهد", "شاهد کافی در تایم‌لاین نیست"):
         assert clause in ctx["prompt"], clause
     r = ctx["report"]
     assert r["floor_applied"] is True

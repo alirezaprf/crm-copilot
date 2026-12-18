@@ -1,3 +1,5 @@
+import os
+from pathlib import Path
 import threading
 from datetime import date
 
@@ -6,7 +8,8 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-load_dotenv()
+load_dotenv(Path(__file__).with_name(".env"))
+USE_MODEL = os.getenv("CRM_ENABLE_LLM") == "1" and bool(os.getenv("OPENAI_API_KEY"))
 
 from engine import (
     DATASET,
@@ -30,7 +33,7 @@ import metrics as metrics_module
 app = FastAPI(title="Demo CRM metrics")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -54,7 +57,7 @@ def _warm_cache():
     try:
         e = get_engine()
         e.snapshot()  # warms _cache[default_as_of]
-        explore_customers()  # warms explorer index + marketing metrics
+        explore_customers(as_of=None)  # warms explorer index + marketing metrics
     except Exception:
         return  # missing demo.xlsx at dev time — health endpoint will report it
     # each scrubber stop costs ~2s of metrics; warm them off the request path
@@ -318,13 +321,34 @@ class ChatRequest(BaseModel):
     as_of: str | None = None
 
 
+def _offline_reply(e, req, customer_id=None):
+    """Offer a real scorecard lookup without pretending a model answered."""
+    import re
+    snap = e.snapshot(req.as_of)
+    query = str(req.messages[-1].get("content", "")) if req.messages else ""
+    match = re.search(r"\bC_DEMO\d{2}\b", query.upper())
+    cid = customer_id or (match.group() if match else None)
+    if cid:
+        card = _customer_row(snap, cid)
+        body = (f"**{cid}** · {snap['as_of']}\n\n"
+                f"آخرین فاکتور: {str(card.get('last_invoice_date') or '—')[:10]}\n\n"
+                f"فروش سه ماه اخیر: {card.get('revenue_last3') or 0:,.0f}\n\n"
+                f"شکایت‌های مهم باز: {'بله' if card.get('open_critical_or_high') else 'خیر'}")
+    else:
+        body = "برای دیدن خلاصهٔ حساب، شناسهٔ مشتری مانند C_DEMO01 را بنویسید."
+    return {"role": "assistant", "tool_traces": [], "reasoning": "", "context": None,
+            "content": "حالت آفلاین · بدون مدل زبانی\n\n" + body if req.messages else ""}
+
+
 @app.post("/copilot/chat")
 def copilot_chat(req: ChatRequest):
     e = get_engine()
+    if not USE_MODEL:
+        return _offline_reply(e, req)
     try:
         result = copilot_module.chat(req.messages, e, as_of=req.as_of)
     except Exception as exc:
-        raise HTTPException(500, str(exc)) from exc
+        raise HTTPException(502, "Copilot request failed") from exc
     return result
 
 
@@ -339,6 +363,8 @@ def customer_agent(customer_id: str, req: CustomerAgentRequest):
     e = get_engine()
     if not (e.raw["customers"]["Customer_ID"].astype(str) == str(customer_id)).any():
         raise HTTPException(404, f"customer {customer_id} not found")
+    if not USE_MODEL:
+        return _offline_reply(e, req, customer_id)
     # as_of resolves inside the agent, but metrics are cached per resolved date
     iso = e.resolve_as_of(req.as_of).strftime("%Y-%m-%d")
     try:
@@ -351,7 +377,7 @@ def customer_agent(customer_id: str, req: CustomerAgentRequest):
             as_of=req.as_of,
         )
     except Exception as exc:
-        raise HTTPException(500, str(exc)) from exc
+        raise HTTPException(502, "Copilot request failed") from exc
 
 
 @app.get("/quality-chain")

@@ -107,7 +107,7 @@ export function TrendChart({ rows }: { rows: TrendRow[] }) {
                 boxWidth: 12,
                 boxHeight: 2,
                 padding: 16,
-                font: { size: 11, family: "Vazirmatn, sans-serif" },
+                font: { size: 11, family: "Vazirmatn Variable, sans-serif" },
                 usePointStyle: false,
               },
             },

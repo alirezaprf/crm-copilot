@@ -1,0 +1,17 @@
+node_modules/
+dist/
+*.tsbuildinfo
+*.xlsx
+*.xls
+*.csv
+*.parquet
+*.sqlite*
+*.db
+.env*
+.cache/
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.log
+.DS_Store

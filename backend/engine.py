@@ -193,6 +193,8 @@ def apply_as_of(raw: dict, as_of: pd.Timestamp) -> dict:
     if "Resolution_Available_At" in c.columns:
         late = _after(c["Resolution_Available_At"], as_of)
         c.loc[late, ["Resolved_At", "Resolution_Text"]] = None
+        if "Complaint_Status" in c:
+            c.loc[late, "Complaint_Status"] = "درحال بررسی"
     o = out["offers"]
     if "Decision_Available_At" in o.columns:
         late = _after(o["Decision_Available_At"], as_of)

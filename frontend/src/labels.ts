@@ -1,5 +1,5 @@
 export const L = {
-  app: "داشبورد فروش",
+  app: "فروش · دادهٔ ساختگی",
   home: "خانه",
   customers: "مشتریان",
   products: "محصولات",

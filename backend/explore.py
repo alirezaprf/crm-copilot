@@ -453,6 +453,8 @@ def customer_bundle(raw: dict, customer_id: str, as_of: str | None = None) -> di
     if ts is not None and not complaints.empty and "Resolution_Available_At" in complaints.columns:
         late = pd.to_datetime(complaints["Resolution_Available_At"], errors="coerce") > ts
         complaints.loc[late, ["Resolved_At", "Resolution_Text"]] = None
+        if "Complaint_Status" in complaints:
+            complaints.loc[late, "Complaint_Status"] = "درحال بررسی"
     if ts is not None and not offers.empty and "Decision_Available_At" in offers.columns:
         late = pd.to_datetime(offers["Decision_Available_At"], errors="coerce") > ts
         offers.loc[late, ["Result", "Decision_At"]] = None
